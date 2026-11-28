@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Sun, Moon, Calendar, Download, Upload, Database, BookOpen, Keyboard, LayoutGrid } from '@lucide/svelte';
+	import { Sun, Moon, Calendar, Download, Upload, Database, BookOpen, Keyboard, LayoutGrid, Filter } from '@lucide/svelte';
 import { goto } from '$app/navigation';
 	import { onboardingStore } from '$lib/stores/onboarding.svelte';
 	import { toast } from 'svelte-sonner';
@@ -326,6 +326,34 @@ import { goto } from '$app/navigation';
 				</div>
 				<button
 					onclick={() => onboardingStore.replayBudgetGuide()}
+					style="
+						font-size: 12px; font-weight: 500; padding: 5px 12px;
+						border-radius: 6px; border: 1px solid hsl(var(--border));
+						background: transparent; color: hsl(var(--foreground));
+						cursor: pointer; white-space: nowrap; flex-shrink: 0;
+					"
+					onmouseenter={(e) => { (e.currentTarget as HTMLElement).style.background = 'hsl(var(--secondary))'; }}
+					onmouseleave={(e) => { (e.currentTarget as HTMLElement).style.background = 'transparent'; }}
+				>Show again</button>
+			</div>
+
+			<!-- Divider -->
+			<div style="border-top: 1px solid hsl(var(--border)); margin: 0 18px;"></div>
+
+			<!-- Tag Filter Guide row -->
+			<div style="display: flex; align-items: center; justify-content: space-between; padding: 14px 18px; gap: 16px;">
+				<div style="display: flex; align-items: center; gap: 12px;">
+					<span style="color: hsl(var(--muted-foreground)); display: flex;">
+						<Filter size={18} />
+					</span>
+					<div>
+						<div style="font-size: 14px; font-weight: 500; line-height: 1.3;">Tag Filter Guide</div>
+						<div class="text-caption">Narrow a budget to the tags you care about.</div>
+					</div>
+				</div>
+				<button
+					data-e2e="settings-replay-tag-filter-guide"
+					onclick={() => onboardingStore.replayTagFilterGuide()}
 					style="
 						font-size: 12px; font-weight: 500; padding: 5px 12px;
 						border-radius: 6px; border: 1px solid hsl(var(--border));

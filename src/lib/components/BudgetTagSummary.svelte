@@ -12,9 +12,17 @@
 
 	interface Props {
 		records: BudgetRec[];
+		/** Tag ids currently used as the budget's tag filter (empty = no filter). */
+		activeTagIds?: number[];
+		/** Clicking a row toggles that tag as a filter. */
+		ontoggle?: (tagId: number) => void;
+		/** Records passing the current filter; their tags are the only ones that can narrow it further. */
+		matchedRecords?: BudgetRec[];
 	}
 
-	let { records }: Props = $props();
+	let { records, activeTagIds = [], ontoggle, matchedRecords = records }: Props = $props();
+
+	let filtering = $derived(activeTagIds.length > 0);
 
 	const rows = $derived.by<TagSummaryRow[]>(() => {
 		const totals = new Map<number, TagSummaryRow>();
@@ -33,6 +41,14 @@
 		return Array.from(totals.values()).sort((a, b) => b.total - a.total);
 	});
 
+	// Filtering is AND, so a tag absent from every matched record would yield zero results — hide it.
+	const candidateTagIds = $derived(
+		new Set([...activeTagIds, ...matchedRecords.flatMap((record) => record.tags.map((tag) => tag.id))])
+	);
+	const visibleRows = $derived(filtering ? rows.filter((row) => candidateTagIds.has(row.tag.id)) : rows);
+	const hiddenCount = $derived(rows.length - visibleRows.length);
+
+	// Scaled against every tag (not just visible ones) so bars don't jump as the filter changes.
 	const maxTotal = $derived(Math.max(0, ...rows.map((row) => row.total)));
 
 	function pct(amount: number): number {
@@ -74,15 +90,22 @@
 				No tagged records yet.
 			</div>
 		{:else}
-			<div style="display: flex; flex-direction: column; gap: 14px;">
-				{#each rows as row (row.tag.id)}
-					<div
+			<div style="display: flex; flex-direction: column; gap: 4px; margin: -5px -10px;">
+				{#each visibleRows as row (row.tag.id)}
+					{@const active = activeTagIds.includes(row.tag.id)}
+					<button
+						type="button"
+						class="tag-summary-row"
+						class:faded={filtering && !active}
 						data-e2e="budget-tag-summary-row"
 						data-tag-name={row.tag.name}
-						style="display: flex; align-items: center; gap: 12px;"
+						data-active={active}
+						aria-pressed={active}
+						aria-label="{active ? 'Remove filter' : 'Filter by'} {row.tag.name}"
+						onclick={() => ontoggle?.(row.tag.id)}
 					>
 						<div style="width: 96px; flex-shrink: 0; display: flex; min-width: 0;">
-							<TagBadge tag={row.tag} />
+							<TagBadge tag={row.tag} {active} />
 						</div>
 						<div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px;">
 							<div style="display: flex; align-items: center; gap: 12px;">
@@ -141,9 +164,37 @@
 								</div>
 							</div>
 						</div>
-					</div>
+					</button>
 				{/each}
 			</div>
+			{#if hiddenCount > 0}
+				<div
+					data-e2e="budget-tag-summary-hidden"
+					style="margin-top: 12px; font-size: 11px; color: hsl(var(--muted-foreground));"
+				>
+					{hiddenCount} more {hiddenCount === 1 ? 'tag' : 'tags'} hidden — no matching records
+				</div>
+			{/if}
 		{/if}
 	</div>
 </section>
+
+<style>
+	.tag-summary-row {
+		display: flex; align-items: center; gap: 12px;
+		width: 100%; padding: 5px 10px; border: none; border-radius: 8px;
+		background: transparent; color: inherit; font-family: inherit; text-align: left;
+		cursor: pointer;
+		transition: background 0.12s, opacity 0.18s;
+	}
+	.tag-summary-row:hover {
+		background: hsl(var(--accent) / 0.6);
+	}
+	/* Unselected rows recede while a filter is active; hover brings them partly back. */
+	.tag-summary-row.faded {
+		opacity: 0.38;
+	}
+	.tag-summary-row.faded:hover {
+		opacity: 0.7;
+	}
+</style>

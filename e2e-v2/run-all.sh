@@ -38,6 +38,7 @@ tauri-pilot ping >/dev/null 2>&1 || { echo -e "${RED}ERROR: app not responding (
 # Onboarding modals would block every scenario.
 tauri-pilot storage set eq_toured true >/dev/null 2>&1 || true
 tauri-pilot storage set eq_budget_guided true >/dev/null 2>&1 || true
+tauri-pilot storage set eq_tag_filter_guided true >/dev/null 2>&1 || true
 
 # Header directive parser: first `# key: value` comment line in the TOML.
 directive() { sed -n "s/^# $2:[[:space:]]*//p" "$1" | head -n1; }

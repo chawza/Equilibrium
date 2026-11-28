@@ -1,0 +1,163 @@
+# fixture: 29-budget-tag-summary.sql
+# url: /budget/1
+# Tag filter (issue #24): By tag rows and record tag badges toggle an AND filter
+# on the T columns; the filter bar shows count + removable tags + Clear filter.
+# Balance meter and By tag totals stay unfiltered.
+
+[scenario]
+name = "33 budget tag filter"
+fail_fast = true
+
+[[step]]
+name = "no filter bar and no faded rows initially"
+action = "eval"
+script = '''
+if (document.querySelector('[data-e2e="budget-tag-filter-bar"]')) throw new Error('filter bar should be hidden');
+if (document.querySelector('.tag-summary-row.faded')) throw new Error('no row should be faded');
+'ok'
+'''
+
+[[step]]
+name = "click food in By tag"
+action = "eval"
+script = '''
+var row = document.querySelector('[data-e2e="budget-tag-summary-row"][data-tag-name="food"]');
+if (!row) throw new Error('food row missing');
+row.click();
+'ok'
+'''
+
+[[step]]
+name = "wait for filter bar"
+action = "wait"
+selector = '[data-e2e="budget-tag-filter-bar"]'
+timeout_ms = 5000
+
+[[step]]
+name = "food filter shows only food records"
+action = "eval"
+script = '''
+var count = document.querySelector('[data-e2e="budget-tag-filter-count"]').textContent;
+if (!count.includes('2 of 4')) throw new Error('count is: ' + count);
+var text = document.querySelector('main').textContent;
+['Groceries', 'Lunch'].forEach(function (l) { if (!text.includes(l)) throw new Error(l + ' should be visible'); });
+['Salary', 'Untagged fee'].forEach(function (l) { if (text.includes(l)) throw new Error(l + ' should be hidden'); });
+if (!document.querySelector('[data-e2e="t-account-filter-empty"]')) throw new Error('inflow no-match message missing');
+'ok'
+'''
+
+[[step]]
+name = "filtered totals show full total underneath"
+action = "eval"
+script = '''
+var totals = Array.from(document.querySelectorAll('[data-e2e="t-account-total"]')).map(function (x) { return x.textContent.trim(); });
+var full = Array.from(document.querySelectorAll('[data-e2e="t-account-full-total"]')).map(function (x) { return x.textContent.trim(); });
+if (totals[1] !== 'Rp 65.000') throw new Error('outflow filtered total: ' + totals[1]);
+if (full[1] !== 'of Rp 75.000') throw new Error('outflow full total: ' + full[1]);
+'ok'
+'''
+
+[[step]]
+name = "By tag keeps selected + candidate tags, hides dead ends"
+action = "eval"
+script = '''
+var food = document.querySelector('[data-e2e="budget-tag-summary-row"][data-tag-name="food"]');
+var shared = document.querySelector('[data-e2e="budget-tag-summary-row"][data-tag-name="shared"]');
+var income = document.querySelector('[data-e2e="budget-tag-summary-row"][data-tag-name="income"]');
+if (food.classList.contains('faded') || food.getAttribute('aria-pressed') !== 'true') throw new Error('food should be active');
+if (!shared || !shared.classList.contains('faded')) throw new Error('shared should be a faded candidate');
+if (income) throw new Error('income has no food records and should be hidden');
+var hint = document.querySelector('[data-e2e="budget-tag-summary-hidden"]');
+if (!hint || !hint.textContent.includes('1 more tag hidden')) throw new Error('hidden hint is: ' + (hint && hint.textContent));
+'ok'
+'''
+
+[[step]]
+name = "balance meter stays unfiltered"
+action = "eval"
+script = '''
+var gap = document.querySelector('[data-e2e="budget-balance-gap"]').textContent.replace(/\s+/g, ' ').trim();
+if (gap !== '+ Rp 75.000') throw new Error('balance gap is: ' + gap);
+'ok'
+'''
+
+[[step]]
+name = "click shared badge on a record adds a second tag"
+action = "eval"
+script = '''
+var badge = document.querySelector('[data-e2e="tag-filter-toggle"][data-tag-name="shared"]');
+if (!badge) throw new Error('shared record badge missing');
+badge.click();
+'ok'
+'''
+
+[[step]]
+name = "wait for shared pill"
+action = "wait"
+selector = '[data-e2e="budget-tag-filter-pill"][data-tag-name="shared"]'
+timeout_ms = 5000
+
+[[step]]
+name = "AND match narrows to food+shared and badge click did not open edit"
+action = "eval"
+script = '''
+var count = document.querySelector('[data-e2e="budget-tag-filter-count"]').textContent;
+if (!count.includes('1 of 4')) throw new Error('count is: ' + count);
+var text = document.querySelector('main').textContent;
+if (!text.includes('Groceries')) throw new Error('Groceries should be visible');
+['Lunch', 'Salary'].forEach(function (l) { if (text.includes(l)) throw new Error(l + ' should be hidden'); });
+if (document.querySelector('[aria-label="Save record"]')) throw new Error('badge click opened record edit');
+'ok'
+'''
+
+[[step]]
+name = "remove food via its filter pill"
+action = "eval"
+script = '''
+document.querySelector('[data-e2e="budget-tag-filter-pill"][data-tag-name="food"]').click();
+'ok'
+'''
+
+[[step]]
+name = "wait for food pill to go"
+action = "wait"
+selector = '[data-e2e="budget-tag-filter-pill"][data-tag-name="food"]'
+gone = true
+timeout_ms = 5000
+
+[[step]]
+name = "only shared records remain"
+action = "eval"
+script = '''
+var count = document.querySelector('[data-e2e="budget-tag-filter-count"]').textContent;
+if (!count.includes('2 of 4')) throw new Error('count is: ' + count);
+if (document.querySelector('main').textContent.includes('Lunch')) throw new Error('Lunch should be hidden');
+'ok'
+'''
+
+[[step]]
+name = "clear filter"
+action = "eval"
+script = '''
+document.querySelector('[data-e2e="budget-tag-filter-clear"]').click();
+'ok'
+'''
+
+[[step]]
+name = "wait for filter bar to go"
+action = "wait"
+selector = '[data-e2e="budget-tag-filter-bar"]'
+gone = true
+timeout_ms = 5000
+
+[[step]]
+name = "all records back, nothing faded"
+action = "eval"
+script = '''
+var text = document.querySelector('main').textContent;
+['Salary', 'Groceries', 'Lunch', 'Untagged fee'].forEach(function (l) { if (!text.includes(l)) throw new Error(l + ' should be visible'); });
+if (document.querySelector('.tag-summary-row.faded')) throw new Error('no row should be faded');
+var n = document.querySelectorAll('[data-e2e="budget-tag-summary-row"]').length;
+if (n !== 3) throw new Error('all 3 tag rows should be back, got ' + n);
+'ok'
+'''
