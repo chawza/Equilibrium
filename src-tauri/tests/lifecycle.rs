@@ -24,12 +24,12 @@ fn full_budget_lifecycle() {
     let conn = conn();
 
     // 1. Create budget — defaults to "plan" status
-    let budget = budgets::create_budget(&conn, "June 2026", "2026-06-01", "2026-06-30", None).unwrap();
+    let budget = budgets::create_budget(&conn, "June 2099", "2099-06-01", "2099-06-30", None).unwrap();
     assert!(budget.id > 0);
     assert_eq!(budget.status, "plan");
     assert!(budget.records.is_empty());
-    assert_eq!(budget.start_date, "2026-06-01");
-    assert_eq!(budget.end_date, "2026-06-30");
+    assert_eq!(budget.start_date, "2099-06-01");
+    assert_eq!(budget.end_date, "2099-06-30");
 
     // 2. Activate budget
     let budget =
