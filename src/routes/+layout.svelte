@@ -13,6 +13,8 @@
 	import BudgetGuideModal from '$lib/components/onboarding/BudgetGuideModal.svelte';
 	import TagFilterGuideModal from '$lib/components/onboarding/TagFilterGuideModal.svelte';
 	import { onboardingStore } from '$lib/stores/onboarding.svelte';
+	import { runtimeStore } from '$lib/stores/runtime.svelte';
+	import DebugModeBadge from '$lib/components/DebugModeBadge.svelte';
 	import pkg from '../../package.json';
 
 	let { children } = $props();
@@ -23,6 +25,7 @@
 		themeStore.init();
 		dateFormatStore.init();
 		onboardingStore.maybeShowTourOnLaunch();
+		runtimeStore.load();
 		try {
 			const result = await commands.takeRestoreStatus();
 			if (result.status === 'ok' && result.data !== null) {
@@ -210,6 +213,11 @@
 
 		<!-- Spacer -->
 		<div style="flex:1"></div>
+
+		<!-- Debug/test build indicator (hidden in production) -->
+		{#if runtimeStore.isDebug}
+			<div style="margin-bottom: 6px;"><DebugModeBadge /></div>
+		{/if}
 
 		<!-- Version label -->
 		<span

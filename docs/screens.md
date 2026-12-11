@@ -30,6 +30,8 @@ body (overflow: hidden, height: 100vh)
 
 Active state: `bg-secondary` + `text-foreground` + 3×16px left bar indicator (`border-radius: 2px`, `bg-foreground`, positioned −9px from the button's left edge).
 
+**Debug indicator** (debug builds only): an amber `debug` pill (`NEEDS_REVIEW_BADGE` colours, 10px/600 uppercase) sits above the version label at the bottom of the sidebar; its tooltip shows the database path. The window title becomes `Equilibrium (debug)`. Release builds show neither.
+
 ---
 
 ## 1. Dashboard (`/`)
@@ -224,6 +226,7 @@ Changes must propagate immediately across all budgets and records.
 **About**
 - Logo (36×36) + "Equilibrium" (15px/600) + version caption
 - "A local-first personal budgeting app. Built with Tauri + Svelte. Your data stays on your machine."
+- Debug builds only: a divider row with the `debug` pill + `Database: <path>` (mono caption)
 
 ---
 

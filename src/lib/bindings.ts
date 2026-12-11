@@ -30,6 +30,7 @@ export const commands = {
 	listRecordsByTag: (tagId: number) => typedError<TagRecord[], string>(__TAURI_INVOKE("list_records_by_tag", { tagId })),
 	/**  Return the on-disk path of the SQLite database file. */
 	getDbPath: () => typedError<string, string>(__TAURI_INVOKE("get_db_path")),
+	getRuntimeInfo: () => typedError<RuntimeInfo, string>(__TAURI_INVOKE("get_runtime_info")),
 	/**
 	 *  Dump all records to a CSV file at `path`.
 	 * 
@@ -192,6 +193,13 @@ export type ImportResult = {
 export type RestoreOutcome = {
 	ok: boolean,
 	message: string,
+};
+
+/**  Build/database mode of the running app, for the debug indicator. */
+export type RuntimeInfo = {
+	/**  "production" | "dev" | "custom" */
+	mode: string,
+	dbPath: string,
 };
 
 /**  Filter sent by the Stats page to get_stats_summary. */

@@ -16,15 +16,12 @@ pub struct RestoreOutcome {
 
 // ── Helpers ────────────────────────────────────────────────────────────────────
 
+fn resolved_db(app: &tauri::AppHandle) -> CmdResult<(PathBuf, db::DbMode)> {
+    Ok(db::resolve_db_path(&app_data_dir(app)?))
+}
+
 fn db_path(app: &tauri::AppHandle) -> CmdResult<PathBuf> {
-    #[cfg(debug_assertions)]
-    if let Ok(p) = std::env::var("EQUILIBRIUM_DB") {
-        return Ok(std::path::PathBuf::from(p));
-    }
-    app.path()
-        .app_data_dir()
-        .map(|p| p.join("equilibrium.db"))
-        .map_err(|e| e.to_string())
+    resolved_db(app).map(|(path, _)| path)
 }
 
 fn app_data_dir(app: &tauri::AppHandle) -> CmdResult<PathBuf> {
@@ -32,6 +29,25 @@ fn app_data_dir(app: &tauri::AppHandle) -> CmdResult<PathBuf> {
 }
 
 // ── Commands ───────────────────────────────────────────────────────────────────
+
+/// Build/database mode of the running app, for the debug indicator.
+#[derive(Debug, Clone, serde::Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct RuntimeInfo {
+    /// "production" | "dev" | "custom"
+    pub mode: String,
+    pub db_path: String,
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn get_runtime_info(app: tauri::AppHandle) -> CmdResult<RuntimeInfo> {
+    let (path, mode) = resolved_db(&app)?;
+    Ok(RuntimeInfo {
+        mode: mode.as_str().to_string(),
+        db_path: path.to_string_lossy().into_owned(),
+    })
+}
 
 /// Return the on-disk path of the SQLite database file.
 #[tauri::command]
