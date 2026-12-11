@@ -33,6 +33,7 @@ pub fn run() {
             commands::budgets::get_stats_summary,
             commands::budgets::list_records_by_tag,
             commands::data::get_db_path,
+            commands::data::get_runtime_info,
             commands::data::export_csv,
             commands::data::export_csv_template,
             commands::data::preview_csv_import,
@@ -72,21 +73,18 @@ pub fn run() {
                 .add_capability(include_str!("../capabilities-dev/pilot.json"))
                 .expect("failed to load debug pilot capability");
 
-            let db_path = if cfg!(debug_assertions) {
-                if let Ok(p) = std::env::var("EQUILIBRIUM_DB") {
-                    std::path::PathBuf::from(p)
-                } else {
-                    app.path()
-                        .app_data_dir()
-                        .expect("failed to resolve app data directory")
-                        .join("equilibrium_dev.db")
+            let app_data_dir = app
+                .path()
+                .app_data_dir()
+                .expect("failed to resolve app data directory");
+            let (db_path, db_mode) = db::resolve_db_path(&app_data_dir);
+
+            // Make a non-production database obvious in Cmd-Tab / Dock / Mission Control.
+            if db_mode != db::DbMode::Production {
+                if let Some(window) = app.get_webview_window("main") {
+                    let _ = window.set_title("Equilibrium (debug)");
                 }
-            } else {
-                app.path()
-                    .app_data_dir()
-                    .expect("failed to resolve app data directory")
-                    .join("equilibrium.db")
-            };
+            }
 
             // If a restore was staged before the last restart, swap the file in
             // now while nothing has the live DB open yet.

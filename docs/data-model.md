@@ -165,6 +165,7 @@ take_restore_status()                  → RestoreOutcome?    -- consume post-re
 
 -- Misc
 get_db_path()                          → String   -- on-disk path of the live .db file
+get_runtime_info()                     → RuntimeInfo -- { mode: production|dev|custom, dbPath } for the debug indicator
 reset_all_data()                                  -- permanently delete everything
 ```
 

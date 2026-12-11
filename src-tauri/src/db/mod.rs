@@ -5,7 +5,7 @@ pub mod schema;
 pub mod tags;
 
 use rusqlite::Connection;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use crate::error::Result;
@@ -13,6 +13,51 @@ use crate::error::Result;
 /// Tauri-managed state holding the SQLite connection behind a Mutex.
 /// Accessed in commands via `State<'_, DbState>`.
 pub struct DbState(pub Mutex<Connection>);
+
+/// Which database the running build is pointed at.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DbMode {
+    /// Release build: the shared `equilibrium.db`.
+    Production,
+    /// Debug build: a separate `equilibrium_dev.db` beside the production one.
+    Dev,
+    /// Debug build with `EQUILIBRIUM_DB` set (e2e / manual testing).
+    Custom,
+}
+
+impl DbMode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            DbMode::Production => "production",
+            DbMode::Dev => "dev",
+            DbMode::Custom => "custom",
+        }
+    }
+}
+
+/// Single source of truth for the database location of the running build.
+/// `EQUILIBRIUM_DB` is honoured in debug builds only, so a release can never be
+/// pointed at a test file.
+pub fn resolve_db_path(app_data_dir: &Path) -> (PathBuf, DbMode) {
+    let env_override = if cfg!(debug_assertions) {
+        std::env::var("EQUILIBRIUM_DB").ok()
+    } else {
+        None
+    };
+    resolve_db_path_with(app_data_dir, env_override, cfg!(debug_assertions))
+}
+
+fn resolve_db_path_with(
+    app_data_dir: &Path,
+    env_override: Option<String>,
+    debug_build: bool,
+) -> (PathBuf, DbMode) {
+    match (debug_build, env_override) {
+        (true, Some(path)) => (PathBuf::from(path), DbMode::Custom),
+        (true, None) => (app_data_dir.join("equilibrium_dev.db"), DbMode::Dev),
+        (false, _) => (app_data_dir.join("equilibrium.db"), DbMode::Production),
+    }
+}
 
 /// Apply WAL mode, FK enforcement, and all versioned migrations to an already-opened
 /// connection. The migration runner tracks applied versions in `schema_migrations` and
@@ -104,4 +149,32 @@ fn try_swap(
     // Remove the marker only after the rename succeeds.
     std::fs::remove_file(marker)?;
     Ok(())
+}
+
+#[cfg(test)]
+mod resolve_db_path_tests {
+    use super::*;
+
+    #[test]
+    fn release_uses_shared_db_and_ignores_override() {
+        let dir = Path::new("/data");
+        let (path, mode) = resolve_db_path_with(dir, Some("/tmp/x.db".into()), false);
+        assert_eq!(path, dir.join("equilibrium.db"));
+        assert_eq!(mode, DbMode::Production);
+    }
+
+    #[test]
+    fn debug_defaults_to_separate_dev_db() {
+        let dir = Path::new("/data");
+        let (path, mode) = resolve_db_path_with(dir, None, true);
+        assert_eq!(path, dir.join("equilibrium_dev.db"));
+        assert_eq!(mode, DbMode::Dev);
+    }
+
+    #[test]
+    fn debug_honours_env_override() {
+        let (path, mode) = resolve_db_path_with(Path::new("/data"), Some("/tmp/eq-test.db".into()), true);
+        assert_eq!(path, PathBuf::from("/tmp/eq-test.db"));
+        assert_eq!(mode, DbMode::Custom);
+    }
 }

@@ -10,6 +10,8 @@ import { goto } from '$app/navigation';
 	import { tagsStore } from '$lib/stores/tags.svelte';
 	import { commands } from '$lib/ipc';
 	import ThemeSwitch from '$lib/components/ThemeSwitch.svelte';
+	import DebugModeBadge from '$lib/components/DebugModeBadge.svelte';
+	import { runtimeStore } from '$lib/stores/runtime.svelte';
 	import pkg from '../../../package.json';
 
 	function unwrap<T>(result: { status: 'ok'; data: T } | { status: 'error'; error: string }): T {
@@ -811,6 +813,19 @@ import { goto } from '$app/navigation';
 				A local-first personal budgeting app.<br />
 				Built with Tauri + Svelte. Your data stays on your machine.
 			</p>
+			{#if runtimeStore.isDebug}
+				<div
+					style="
+						display: flex; align-items: center; gap: 8px; margin-top: 12px;
+						padding-top: 12px; border-top: 1px solid hsl(var(--border));
+					"
+				>
+					<DebugModeBadge />
+					<span class="text-caption" style="font-family: ui-monospace, monospace; word-break: break-all;">
+						Database: {runtimeStore.dbPath}
+					</span>
+				</div>
+			{/if}
 		</div>
 	</div>
 </div>

@@ -1,0 +1,28 @@
+# url: /settings
+# The suite runs a debug build (under EQUILIBRIUM_DB): the sidebar
+# shows a DEBUG badge whose tooltip names the database, and Settings › About
+# shows the database path (issue #19).
+
+[scenario]
+name = "35 debug indicator"
+fail_fast = true
+
+[[step]]
+name = "sidebar badge reads debug with db path tooltip"
+action = "eval"
+script = '''
+var badge = document.querySelector('aside [data-testid="debug-mode-badge"]');
+if (!badge) throw new Error('sidebar debug badge missing');
+if (badge.textContent.trim().toLowerCase() !== 'debug') throw new Error('badge text: ' + badge.textContent.trim());
+if (!(badge.getAttribute('title') || '').includes('.db')) throw new Error('tooltip lacks db path: ' + badge.getAttribute('title'));
+'ok'
+'''
+
+[[step]]
+name = "settings about shows database path"
+action = "eval"
+script = '''
+var t = document.querySelector('main').textContent || '';
+if (!/Database: \S+\.db/.test(t)) throw new Error('database path row missing in About');
+'ok'
+'''
