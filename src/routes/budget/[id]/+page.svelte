@@ -14,7 +14,7 @@
 	import BudgetNotes from '$lib/components/BudgetNotes.svelte';
 	import BudgetTagFilterBar from '$lib/components/BudgetTagFilterBar.svelte';
 	import { matchesTagFilter, toggleTagId, countDistinctTags } from '$lib/utils/tag-filter';
-	import { formatCurrency, formatDate } from '$lib/utils/format';
+	import { formatCurrency, formatDate, shouldAutoActivate } from '$lib/utils/format';
 	import { dateFormatStore } from '$lib/stores/dateformat.svelte';
 	import type { BudgetStatus, RecordType, Tag, Record as BudgetRec } from '$lib/types';
 	import { onboardingStore } from '$lib/stores/onboarding.svelte';
@@ -51,6 +51,19 @@
 		guideChecked = true;
 		onboardingStore.maybeShowBudgetGuide(budgetsStore.current.records.length === 0);
 		onboardingStore.maybeShowTagFilterGuide(budgetsStore.list.length, countDistinctTags(budgetsStore.current.records));
+	});
+
+	// ── Auto-activate a plan budget whose start date has arrived (issue #13) ────
+	let autoActivateChecked = $state(false);
+	$effect(() => {
+		if (autoActivateChecked || budgetsStore.loadingCurrent || budgetsStore.current?.id !== budgetId) return;
+		autoActivateChecked = true;
+		const budget = budgetsStore.current;
+		if (!shouldAutoActivate(budget)) return;
+		budgetsStore
+			.updateMeta(budget.id, budget.name, budget.startDate, budget.endDate, 'active', budget.notes)
+			.then(() => toast.info('Budget is now active — its start date has arrived'))
+			.catch((e) => toast.error(`Failed to activate budget: ${e instanceof Error ? e.message : String(e)}`));
 	});
 
 	// ── Record editing state ────────────────────────────────────────────────────

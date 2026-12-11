@@ -42,7 +42,6 @@ Copy these verbatim into `app.css`. All color tokens are HSL channel triplets co
   /* Status reference tokens (used in stepper, not in badges — see Status Badges below) */
   --status-plan: 38 92% 50%;
   --status-active: 217 91% 60%;
-  --status-review: 263 70% 50%;
   --status-closed: 220 9% 46%;
 
   --sidebar-width: 56px;
@@ -117,7 +116,6 @@ Badges use a **unified blue-hue lifecycle palette** — not the multi-color `--s
 |---|---|---|---|---|
 | plan | `#EFF4FE` | `#3B6FD4` | `#172541` | `#9CBAF6` |
 | active | `#DBE7FB` | `#1E47A8` | `#1C3158` | `#B4CDF8` |
-| review | `#C5D8F7` | `#1A3A86` | `#243C66` | `#CADCFB` |
 | closed | `#EEF1F6` | `#7A879C` | `#27292F` | `#9BA5B3` |
 
 "Needs review" badge (overdue active budget) uses the **amber tag colors** — same fill/text as the `amber` tag color, with an alert icon.

@@ -19,7 +19,6 @@
 	const STATUS_FLOW: { key: BudgetStatus; label: string; desc: string }[] = [
 		{ key: 'plan',   label: 'Plan',   desc: 'Drafting the budget' },
 		{ key: 'active', label: 'Active', desc: 'Tracking in progress' },
-		{ key: 'review', label: 'Review', desc: 'Checking the results' },
 		{ key: 'closed', label: 'Closed', desc: 'Finalized & archived' },
 	];
 

@@ -38,6 +38,20 @@ export function needsReview(budget: BudgetLike): boolean {
 }
 
 /**
+ * A `plan` budget becomes `active` once today reaches its start date (issue #13).
+ * Applies even when the end date has passed — the budget then shows "Needs review".
+ */
+export function shouldAutoActivate(
+	budget: Pick<Budget, 'status' | 'startDate'>,
+	now: Date = new Date()
+): boolean {
+	if (budget.status !== 'plan') return false;
+	const today = new Date(now);
+	today.setHours(0, 0, 0, 0);
+	return today >= parseISODate(budget.startDate);
+}
+
+/**
  * Days overdue for a "needs review" budget (for "ended X day(s) ago" display).
  * Accepts both Budget (full) and BudgetSummary (list item).
  */

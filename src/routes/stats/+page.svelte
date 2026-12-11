@@ -14,13 +14,11 @@
 	const STATUS_OPACITY: Record<BudgetStatus, number> = {
 		plan: 0.34,
 		active: 0.62,
-		review: 0.82,
 		closed: 1.0
 	};
 	const STATUS_LABEL: Record<BudgetStatus, string> = {
 		plan: 'Plan',
 		active: 'Active',
-		review: 'Review',
 		closed: 'Closed'
 	};
 
@@ -579,7 +577,7 @@
 							<span style="width: 56px; font-size: 13px; font-weight: 500; color: hsl(var(--muted-foreground)); flex-shrink: 0;">Inflow</span>
 							<div style="flex: 1; height: 24px; border-radius: 4px; background: hsl(var(--secondary)); position: relative;">
 								<div style="position: absolute; top: 0; left: 0; height: 100%; width: {inflowWidthPct}%; min-width: {inflowWidthPct > 0 ? 4 : 0}px; border-radius: 4px; overflow: hidden; display: flex;">
-									{#each (['closed', 'review', 'active', 'plan'] as const).filter((s) => (summary?.inflowByStatus[s] ?? 0) > 0) as st, i}
+									{#each (['closed', 'active', 'plan'] as const).filter((s) => (summary?.inflowByStatus[s] ?? 0) > 0) as st, i}
 										<!-- svelte-ignore a11y_no_static_element_interactions -->
 										<div
 											style="
@@ -618,7 +616,7 @@
 							<span style="width: 56px; font-size: 13px; font-weight: 500; color: hsl(var(--muted-foreground)); flex-shrink: 0;">Outflow</span>
 							<div style="flex: 1; height: 24px; border-radius: 4px; background: hsl(var(--secondary)); position: relative;">
 								<div style="position: absolute; top: 0; left: 0; height: 100%; width: {outflowWidthPct}%; min-width: {outflowWidthPct > 0 ? 4 : 0}px; border-radius: 4px; overflow: hidden; display: flex;">
-									{#each (['closed', 'review', 'active', 'plan'] as const).filter((s) => (summary?.outflowByStatus[s] ?? 0) > 0) as st, i}
+									{#each (['closed', 'active', 'plan'] as const).filter((s) => (summary?.outflowByStatus[s] ?? 0) > 0) as st, i}
 										<!-- svelte-ignore a11y_no_static_element_interactions -->
 										<div
 											style="

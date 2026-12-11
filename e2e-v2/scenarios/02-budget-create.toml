@@ -1,6 +1,7 @@
 # url: /
-# Create a budget from the dashboard; lands on the budget form with status
-# "plan"; the new card shows up back on the dashboard.
+# Create a budget from the dashboard; lands on the budget form. The new budget
+# covers the current month, so it auto-activates from "plan" to "active" on the
+# budget form (issue #13); the new card shows up back on the dashboard.
 
 [scenario]
 name = "02 budget create"
@@ -42,13 +43,13 @@ if (!window.location.href.includes('/budget/')) throw new Error('still at ' + wi
 '''
 
 [[step]]
-name = "status badge is plan"
+name = "status badge auto-activated to active"
 action = "eval"
 script = '''
 var found = Array.from(document.querySelectorAll('main *')).some(function (el) {
-  return el.textContent && el.textContent.trim() === 'plan';
+  return el.textContent && el.textContent.trim() === 'active';
 });
-if (!found) throw new Error('no element with exact text "plan"');
+if (!found) throw new Error('no element with exact text "active"');
 'ok'
 '''
 

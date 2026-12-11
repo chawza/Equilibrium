@@ -39,7 +39,7 @@ pub struct BudgetDetail {
     pub name: String,
     pub start_date: String,
     pub end_date: String,
-    pub status: String, // "plan" | "active" | "review" | "closed"
+    pub status: String, // "plan" | "active" | "closed"
     /// Optional markdown note attached to this budget. NULL in DB maps to None.
     pub notes: Option<String>,
     pub created_at: String,
