@@ -25,10 +25,16 @@
 		onsave: (payload: SavePayload) => void;
 		ondelete: () => void;
 		onsettags: (tagIds: number[]) => void;
+		/** Tag ids currently used as the budget's tag filter. */
+		activeTagIds?: number[];
+		/** Clicking a tag badge in view mode toggles it as a filter. */
+		ontoggletag?: (tagId: number) => void;
 	}
 
-	let { record, type, editing, onstartedit, onstopedit, onsave, ondelete, onsettags }: Props =
-		$props();
+	let {
+		record, type, editing, onstartedit, onstopedit, onsave, ondelete, onsettags,
+		activeTagIds = [], ontoggletag
+	}: Props = $props();
 
 	// Edit state (reset whenever editing becomes true)
 	let editLabel = $state(record.label);
@@ -329,7 +335,11 @@
 		{#if record.tags.length > 0}
 			<div style="display: flex; gap: 4px; padding-left: 30px; flex-wrap: wrap;">
 				{#each record.tags as tag}
-					<TagBadge {tag} />
+					<TagBadge
+						{tag}
+						active={activeTagIds.includes(tag.id)}
+						onclick={ontoggletag ? () => ontoggletag(tag.id) : undefined}
+					/>
 				{/each}
 			</div>
 		{/if}

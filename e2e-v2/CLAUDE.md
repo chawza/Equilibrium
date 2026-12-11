@@ -126,12 +126,13 @@ Step reference (0.7.2): `click`, `fill`, `type`, `press`, `select`, `check`,
 10. **localStorage leaks between scenarios** — the runner neutralizes
     `eq_statsFilter`, `eq_dateFormat`, `eq_theme`; if the app grows a new
     persisted pref that affects rendering, add it there.
-11. **Both help rows have a "Show again" button** — scope by the immediate
-    parent row text (`App Tour` / `Budget Guide`), not by ancestor scans.
+11. **Every guide help row has a "Show again" button** — scope by the immediate
+    parent row text (`App Tour` / `Budget Guide` / `Tag Filter Guide`), not by
+    ancestor scans.
 
 ## Test Inventory
 
 Same numbering as `e2e/CLAUDE.md` (01–32). Splits: 18a/18b (rename +
 propagation), 28a/28b (duplicate / delete), 32a/32b (autofocus + reload).
-35 scenario files ⇒ 32 logical tests. Status Stepper popover interaction is
+36 scenario files ⇒ 33 logical tests (33 = budget tag filter, reusing fixture 29). Status Stepper popover interaction is
 still skipped (Svelte 5 programmatic-click limitation, same as v1).

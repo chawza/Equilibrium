@@ -23,9 +23,22 @@
 		ondelete: (id: number) => void;
 		onsettags: (id: number, tagIds: number[]) => void;
 		onadd: () => void;
+		/** Tag ids currently used as the budget's tag filter (empty = no filter). */
+		activeTagIds?: number[];
+		ontoggletag?: (tagId: number) => void;
+		/** Unfiltered column total, shown under the filtered total while a filter is active. */
+		fullTotal?: number;
+		/** Active filter tag names, for the "no records match" message. */
+		filterTagNames?: string[];
 	}
 
-	let { type, records, total, editingId, draftRecord = null, onstartedit, onstopedit, onsave, ondelete, onsettags, onadd }: Props = $props();
+	let {
+		type, records, total, editingId, draftRecord = null, onstartedit, onstopedit, onsave, ondelete, onsettags, onadd,
+		activeTagIds = [], ontoggletag, fullTotal = total, filterTagNames = []
+	}: Props = $props();
+
+	let filtering = $derived(activeTagIds.length > 0);
+	let noMatchMessage = $derived(`No ${type} carries ${filterTagNames.map((name) => `"${name}"`).join(' and ')}`);
 
 	let isInflow = $derived(type === 'inflow');
 	let accentColor = $derived(isInflow ? 'hsl(var(--inflow))' : 'hsl(var(--outflow))');
@@ -72,10 +85,12 @@
 
 	<!-- Records list -->
 	<div style="display: flex; flex-direction: column; gap: 2px;">
-		{#each records as record}
+		{#each records as record (record.id)}
 			<RecordRow
 				{record}
 				{type}
+				{activeTagIds}
+				{ontoggletag}
 				editing={editingId === record.id}
 				onstartedit={() => onstartedit(record.id)}
 				{onstopedit}
@@ -95,6 +110,17 @@
 				ondelete={onstopedit}
 				onsettags={(tagIds) => onsettags(draftRecord!.id, tagIds)}
 			/>
+		{/if}
+		{#if filtering && records.length === 0 && !draftRecord}
+			<div
+				data-e2e="t-account-filter-empty"
+				style="
+					padding: 18px 12px; border: 1px dashed hsl(var(--border)); border-radius: var(--radius);
+					font-size: 12px; color: hsl(var(--muted-foreground)); text-align: center;
+				"
+			>
+				{noMatchMessage}
+			</div>
 		{/if}
 	</div>
 
@@ -137,7 +163,7 @@
 	<!-- Column total -->
 	<div
 		style="
-			display: flex; align-items: center; justify-content: space-between;
+			display: flex; align-items: baseline; justify-content: space-between;
 			padding: 10px 12px 0; margin-top: 8px;
 			border-top: 1px solid hsl(var(--border));
 		"
@@ -148,15 +174,26 @@
 				letter-spacing: 0.04em; color: hsl(var(--muted-foreground));
 			"
 		>
-			Total
+			{filtering ? 'Filtered total' : 'Total'}
 		</span>
-		<span
-			style="
-				font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums;
-				color: {accentColor};
-			"
-		>
-			{formatCurrency(total)}
+		<span style="display: flex; flex-direction: column; align-items: flex-end; gap: 2px;">
+			<span
+				data-e2e="t-account-total"
+				style="
+					font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums;
+					color: {accentColor};
+				"
+			>
+				{formatCurrency(total)}
+			</span>
+			{#if filtering}
+				<span
+					data-e2e="t-account-full-total"
+					style="font-size: 11px; color: hsl(var(--muted-foreground)); font-variant-numeric: tabular-nums;"
+				>
+					of {formatCurrency(fullTotal)}
+				</span>
+			{/if}
 		</span>
 	</div>
 </div>

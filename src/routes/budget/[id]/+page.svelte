@@ -12,6 +12,8 @@
 	import ConfirmPopover from '$lib/components/ConfirmPopover.svelte';
 	import BudgetTagSummary from '$lib/components/BudgetTagSummary.svelte';
 	import BudgetNotes from '$lib/components/BudgetNotes.svelte';
+	import BudgetTagFilterBar from '$lib/components/BudgetTagFilterBar.svelte';
+	import { matchesTagFilter, toggleTagId, countDistinctTags } from '$lib/utils/tag-filter';
 	import { formatCurrency, formatDate } from '$lib/utils/format';
 	import { dateFormatStore } from '$lib/stores/dateformat.svelte';
 	import type { BudgetStatus, RecordType, Tag, Record as BudgetRec } from '$lib/types';
@@ -41,13 +43,14 @@
 		return balanceEmpty ? 50 : 50 + ratio * 50;
 	});
 
-	// ── First-budget guide: show once when an empty budget first loads ───────────
+	// ── Onboarding guides: first-budget guide (empty budget) and tag filter guide ─
 	// Uses $effect (not onMount) because records arrive async via the store.
 	let guideChecked = $state(false);
 	$effect(() => {
 		if (guideChecked || budgetsStore.loadingCurrent || !budgetsStore.current) return;
 		guideChecked = true;
 		onboardingStore.maybeShowBudgetGuide(budgetsStore.current.records.length === 0);
+		onboardingStore.maybeShowTagFilterGuide(budgetsStore.list.length, countDistinctTags(budgetsStore.current.records));
 	});
 
 	// ── Record editing state ────────────────────────────────────────────────────
@@ -153,6 +156,37 @@
 		} catch (e) {
 			toast.error(`Failed to update tags: ${e instanceof Error ? e.message : String(e)}`);
 		}
+	}
+
+	// ── Tag filter (issue #24) ─────────────────────────────────────────────────
+	// Screen-only state (not persisted). The balance meter and the By tag summary
+	// always use every record; only the T columns are filtered.
+	let selectedTagIds = $state<number[]>([]);
+
+	// Tags present in this budget, resolved from the records so renames/recolors show immediately.
+	let budgetTagsById = $derived(
+		new Map((budgetsStore.current?.records ?? []).flatMap((record) => record.tags.map((tag) => [tag.id, tag] as const)))
+	);
+	// A selected tag that no longer appears on any record (untagged/deleted) silently drops out.
+	let activeTags = $derived(selectedTagIds.map((id) => budgetTagsById.get(id)).filter((tag): tag is Tag => !!tag));
+	let activeTagIds = $derived(activeTags.map((tag) => tag.id));
+	let activeTagNames = $derived(activeTags.map((tag) => tag.name));
+	let filtering = $derived(activeTagIds.length > 0);
+
+	// The record being edited stays visible even if an edit drops its matching tag.
+	let visibleInflow = $derived(inflowRecords.filter((record) => record.id === editingId || matchesTagFilter(record, activeTagIds)));
+	let visibleOutflow = $derived(outflowRecords.filter((record) => record.id === editingId || matchesTagFilter(record, activeTagIds)));
+	let filteredInflowTotal = $derived(inflowRecords.filter((record) => matchesTagFilter(record, activeTagIds)).reduce((sum, record) => sum + record.amount, 0));
+	let filteredOutflowTotal = $derived(outflowRecords.filter((record) => matchesTagFilter(record, activeTagIds)).reduce((sum, record) => sum + record.amount, 0));
+	let matchedRecords = $derived((budgetsStore.current?.records ?? []).filter((record) => matchesTagFilter(record, activeTagIds)));
+
+	function handleToggleTag(tagId: number) {
+		selectedTagIds = toggleTagId(activeTagIds, tagId);
+		onboardingStore.markTagFilterUsed();
+	}
+
+	function handleClearTagFilter() {
+		selectedTagIds = [];
 	}
 
 	// ── Budget name inline editing ─────────────────────────────────────────────
@@ -433,14 +467,29 @@
 			/>
 		</div>
 
+		<!-- ── Active tag filter ──────────────────────────────────────────────── -->
+		{#if filtering}
+			<BudgetTagFilterBar
+				tags={activeTags}
+				shownCount={matchedRecords.length}
+				totalCount={budget.records.length}
+				onremove={handleToggleTag}
+				onclear={handleClearTagFilter}
+			/>
+		{/if}
+
 		<!-- ── T-account columns ──────────────────────────────────────────────── -->
 		<div style="display: flex; align-items: stretch;">
 			<!-- Inflow column -->
 			<div style="flex: 1; min-width: 0; padding-right: 14px;">
 				<TAccountColumn
 					type="inflow"
-					records={inflowRecords}
-					total={totalInflow}
+					records={visibleInflow}
+					total={filteredInflowTotal}
+					fullTotal={totalInflow}
+					{activeTagIds}
+					filterTagNames={activeTagNames}
+					ontoggletag={handleToggleTag}
 					{editingId}
 					draftRecord={draftType === 'inflow' ? draftRecord : null}
 					onstartedit={(id) => (editingId = id)}
@@ -459,8 +508,12 @@
 			<div style="flex: 1; min-width: 0; padding-left: 14px;">
 				<TAccountColumn
 					type="outflow"
-					records={outflowRecords}
-					total={totalOutflow}
+					records={visibleOutflow}
+					total={filteredOutflowTotal}
+					fullTotal={totalOutflow}
+					{activeTagIds}
+					filterTagNames={activeTagNames}
+					ontoggletag={handleToggleTag}
 					{editingId}
 					draftRecord={draftType === 'outflow' ? draftRecord : null}
 					onstartedit={(id) => (editingId = id)}
@@ -641,6 +694,6 @@
 			</div>
 		</div>
 
-		<BudgetTagSummary records={budget.records} />
+		<BudgetTagSummary records={budget.records} {activeTagIds} {matchedRecords} ontoggle={handleToggleTag} />
 	{/if}
 </div>

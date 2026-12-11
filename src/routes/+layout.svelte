@@ -11,6 +11,7 @@
 	import KeyboardShortcutDialog from '$lib/components/KeyboardShortcutDialog.svelte';
 	import TourModal from '$lib/components/onboarding/TourModal.svelte';
 	import BudgetGuideModal from '$lib/components/onboarding/BudgetGuideModal.svelte';
+	import TagFilterGuideModal from '$lib/components/onboarding/TagFilterGuideModal.svelte';
 	import { onboardingStore } from '$lib/stores/onboarding.svelte';
 	import pkg from '../../package.json';
 
@@ -228,6 +229,7 @@
 	<KeyboardShortcutDialog open={onboardingStore.showShortcuts} onclose={() => (onboardingStore.showShortcuts = false)} />
 	<TourModal open={onboardingStore.showTour} onclose={() => onboardingStore.dismissTour()} />
 	<BudgetGuideModal open={onboardingStore.showBudgetGuide} onclose={() => onboardingStore.dismissBudgetGuide()} />
+	<TagFilterGuideModal open={onboardingStore.showTagFilterGuide} onclose={() => onboardingStore.dismissTagFilterGuide()} />
 
 	<!-- ── Main content area ── -->
 	<Toaster theme={themeStore.value} richColors />
