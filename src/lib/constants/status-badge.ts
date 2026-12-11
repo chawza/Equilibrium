@@ -18,10 +18,6 @@ export const STATUS_BADGE: Record<BudgetStatus, StatusBadgeEntry> = {
 		light: { bg: '#DBE7FB', fg: '#1E47A8' },
 		dark: { bg: '#1C3158', fg: '#B4CDF8' }
 	},
-	review: {
-		light: { bg: '#C5D8F7', fg: '#1A3A86' },
-		dark: { bg: '#243C66', fg: '#CADCFB' }
-	},
 	closed: {
 		light: { bg: '#EEF1F6', fg: '#7A879C' },
 		dark: { bg: '#27292F', fg: '#9BA5B3' }

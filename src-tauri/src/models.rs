@@ -9,7 +9,6 @@ use specta::Type;
 pub enum BudgetStatus {
     Plan,
     Active,
-    Review,
     Closed,
 }
 
@@ -18,7 +17,6 @@ impl std::fmt::Display for BudgetStatus {
         match self {
             BudgetStatus::Plan => write!(f, "plan"),
             BudgetStatus::Active => write!(f, "active"),
-            BudgetStatus::Review => write!(f, "review"),
             BudgetStatus::Closed => write!(f, "closed"),
         }
     }
@@ -29,7 +27,6 @@ impl BudgetStatus {
         match s {
             "plan" => Some(BudgetStatus::Plan),
             "active" => Some(BudgetStatus::Active),
-            "review" => Some(BudgetStatus::Review),
             "closed" => Some(BudgetStatus::Closed),
             _ => None,
         }
@@ -144,7 +141,7 @@ pub struct Budget {
     pub name: String,
     pub start_date: String,
     pub end_date: String,
-    pub status: String, // "plan" | "active" | "review" | "closed"
+    pub status: String, // "plan" | "active" | "closed"
     pub notes: Option<String>,
     pub created_at: String,
     pub records: Vec<Record>,

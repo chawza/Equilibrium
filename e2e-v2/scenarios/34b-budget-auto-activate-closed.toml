@@ -1,0 +1,20 @@
+# noreset: true
+# url: /budget/2
+# dbcheck: 1|SELECT COUNT(*) FROM budgets WHERE id = 2 AND status = 'closed';
+# A closed budget whose dates cover today is never changed automatically —
+# closing is a manual, confirmed step (issue #13).
+
+[scenario]
+name = "34b budget auto-activate leaves closed alone"
+fail_fast = true
+
+[[step]]
+name = "closed budget stays closed"
+action = "eval"
+script = '''
+var found = Array.from(document.querySelectorAll('main *')).some(function (el) {
+  return el.textContent && el.textContent.trim() === 'closed';
+});
+if (!found) throw new Error('no element with exact text "closed"');
+'ok'
+'''

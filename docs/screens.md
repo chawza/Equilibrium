@@ -44,7 +44,7 @@ Header: "Budgets" page title + "New budget" button (sm, default variant, Plus ic
 - When active: keeps only budgets whose date range overlaps the filter window (start..end inclusive)
 - "No budgets overlap this date range." empty state when filter active and nothing matches
 
-Budget cards in a single column, gap `10px`. Sort order: `active → plan → review → closed`, then by `id DESC` within each group. Closed cards: `opacity: 0.55`.
+Budget cards in a single column, gap `10px`. Sort order: `active (needs review) → active → plan → closed`, then by `id DESC` within each group. Closed cards: `opacity: 0.55`.
 
 **Each budget card** (hoverable, padding `14px 18px`):
 - Row 1: budget name (15px/600, -0.01em) + right-aligned status badges
@@ -156,7 +156,7 @@ Filter state persists to `localStorage('eq_statsFilter')` as `{ tagIds: string[]
 - Title: "Inflow vs Outflow" normally; "Inflow by lifecycle" when type = inflow; "Outflow by lifecycle" when type = outflow.
 - Two horizontal bars (inflow row, outflow row). When type filter is set to a single type, only that bar is rendered.
 - Each bar segmented by budget status, with opacity encoding lifecycle stage:
-  - `closed`: 1.0 — `review`: 0.82 — `active`: 0.62 — `plan`: 0.34
+  - `closed`: 1.0 — `active`: 0.62 — `plan`: 0.34
 - Segment dividers: 1.5px inset right shadow
 - Hover segment → tooltip: status label + formatted amount
 - Legend below: colored squares + status labels + caption

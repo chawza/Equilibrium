@@ -3,7 +3,7 @@
  * These mirror the types that tauri-specta will generate in bindings.ts.
  */
 
-export type BudgetStatus = 'plan' | 'active' | 'review' | 'closed';
+export type BudgetStatus = 'plan' | 'active' | 'closed';
 export type ColorKey =
 	| 'red'
 	| 'orange'

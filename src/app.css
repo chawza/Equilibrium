@@ -67,7 +67,6 @@
 	/* Status reference tokens (used in stepper, not in badges) */
 	--status-plan: 38 92% 50%;
 	--status-active: 217 91% 60%;
-	--status-review: 263 70% 50%;
 	--status-closed: 220 9% 46%;
 
 	--sidebar-width: 56px;

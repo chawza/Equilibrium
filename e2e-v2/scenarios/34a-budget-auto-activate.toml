@@ -1,0 +1,29 @@
+# fixture: 34-budget-auto-activate.sql
+# url: /budget/1
+# dbcheck: 1|SELECT COUNT(*) FROM budgets WHERE id = 1 AND status = 'active';
+# A plan budget whose start date has arrived switches to "active" when its
+# budget form opens and a toast says so (issue #13).
+
+[scenario]
+name = "34a budget auto-activate"
+fail_fast = true
+
+[[step]]
+name = "status badge shows active"
+action = "eval"
+script = '''
+var found = Array.from(document.querySelectorAll('main *')).some(function (el) {
+  return el.textContent && el.textContent.trim() === 'active';
+});
+if (!found) throw new Error('no element with exact text "active"');
+'ok'
+'''
+
+[[step]]
+name = "activation toast shown"
+action = "eval"
+script = '''
+var t = document.body.textContent || '';
+if (!t.includes('Budget is now active')) throw new Error('activation toast missing');
+'ok'
+'''

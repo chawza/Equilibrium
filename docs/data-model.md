@@ -10,7 +10,7 @@ CREATE TABLE budgets (
   name       TEXT    NOT NULL,
   start_date TEXT    NOT NULL,  -- e.g. "Jun 1, 2026"
   end_date   TEXT    NOT NULL,  -- e.g. "Jun 30, 2026"
-  status     TEXT    NOT NULL DEFAULT 'plan',  -- plan|active|review|closed
+  status     TEXT    NOT NULL DEFAULT 'plan',  -- plan|active|closed
   notes      TEXT,                             -- optional markdown notes for this budget
   created_at TEXT    NOT NULL DEFAULT (datetime('now'))
 );
@@ -62,7 +62,7 @@ Two type layers exist — keep them in mind when reading store or route code:
 **Hand-written local types** (`src/lib/types.ts`) — used inside stores and routes:
 
 ```typescript
-type BudgetStatus = 'plan' | 'active' | 'review' | 'closed';
+type BudgetStatus = 'plan' | 'active' | 'closed';
 type ColorKey = 'red' | 'orange' | 'amber' | 'green' | 'teal' | 'blue' | 'indigo' | 'purple' | 'pink' | 'gray';
 type RecordType = 'inflow' | 'outflow';
 
@@ -210,9 +210,13 @@ auto_suggest_emoji(label)              → String   -- returns single emoji char
 ## Budget Lifecycle
 
 ```
-plan → active → review → closed
+plan → active → closed
 ```
 
-Any stage can be jumped to — no enforced order. Users navigate via the Status Stepper popover on the Budget Form.
+- **plan** — every new budget starts here and stays until today reaches its `start_date`.
+- **active** — set automatically: opening the Budget Form on a `plan` budget whose `start_date` ≤ today switches it to `active` and shows a toast (client-side, `shouldAutoActivate` in `utils/format.ts`). Applies even past `end_date` (the budget then shows "Needs review").
+- **closed** — manual only, since closing needs the user's confirmation.
+
+Any stage can still be jumped to manually via the Status Stepper popover on the Budget Form. The former `review` status was removed (migration v4 maps existing `review` rows to `active`).
 
 **"Needs review" detection** (client-side): `status === 'active' && new Date(endDate) < new Date()`. Show amber badge + "ended N day(s) ago" in the date line.

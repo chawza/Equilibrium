@@ -3,6 +3,7 @@ import type { Budget } from '$lib/types';
 import {
 	formatCurrency,
 	needsReview,
+	shouldAutoActivate,
 	daysOverdue,
 	parseAmount,
 	groupDigits,
@@ -120,7 +121,7 @@ describe('needsReview', () => {
 	});
 
 	it('returns false for non-active budgets', () => {
-		const statuses = ['plan', 'review', 'closed'] as const;
+		const statuses = ['plan', 'closed'] as const;
 		for (const status of statuses) {
 			// end date in the past but status is not active
 			expect(needsReview(budget({ status, endDate: '2020-01-01' }))).toBe(false);
@@ -151,6 +152,30 @@ describe('needsReview', () => {
 		// 11:59 PM on end date: midnight today == midnight end → not overdue
 		vi.setSystemTime(new Date('2026-06-07T23:59:59'));
 		expect(needsReview(budget({ status: 'active', endDate: '2026-06-07' }))).toBe(false);
+	});
+});
+
+// ── shouldAutoActivate ────────────────────────────────────────────────────────
+
+describe('shouldAutoActivate', () => {
+	const now = new Date('2026-06-07T12:00:00');
+
+	it('keeps a plan budget before its start date', () => {
+		expect(shouldAutoActivate(budget({ status: 'plan', startDate: '2026-06-08' }), now)).toBe(false);
+	});
+
+	it('activates a plan budget on its start date', () => {
+		expect(shouldAutoActivate(budget({ status: 'plan', startDate: '2026-06-07' }), now)).toBe(true);
+	});
+
+	it('activates a plan budget after its start date, even past its end date', () => {
+		expect(shouldAutoActivate(budget({ status: 'plan', startDate: '2026-01-01', endDate: '2026-01-31' }), now)).toBe(true);
+	});
+
+	it('never changes non-plan budgets', () => {
+		for (const status of ['active', 'closed'] as const) {
+			expect(shouldAutoActivate(budget({ status, startDate: '2020-01-01' }), now)).toBe(false);
+		}
 	});
 });
 

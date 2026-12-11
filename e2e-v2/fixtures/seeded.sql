@@ -1,6 +1,6 @@
 -- seeded.sql -- 6 budgets, records, tags.
 -- Amounts in IDR integers (e.g. 5000000 = Rp 5.000.000).
--- Status: 'plan' | 'active' | 'review' | 'closed'
+-- Status: 'plan' | 'active' | 'closed'
 -- Type:   'inflow' | 'outflow'
 -- Color:  red | orange | amber | green | teal | blue | indigo | purple | pink | gray
 
@@ -19,7 +19,7 @@ INSERT INTO tags (id, name, color) VALUES
 INSERT INTO budgets (id, name, status, start_date, end_date) VALUES
   (1, 'January 2025',  'closed', '2025-01-01', '2025-01-31'),
   (2, 'February 2025', 'closed', '2025-02-01', '2025-02-28'),
-  (3, 'March 2025',    'review', '2025-03-01', '2025-03-31'),
+  (3, 'March 2025',    'closed', '2025-03-01', '2025-03-31'),
   (4, 'April 2025',    'active', '2025-04-01', '2025-04-30'),
   (5, 'May 2025',      'closed', '2025-05-01', '2025-05-31'),
   (6, 'June 2025',     'active', '2025-06-01', '2025-06-30');
@@ -40,7 +40,7 @@ INSERT INTO records (id, budget_id, type, emoji, label, amount, is_adjustment) V
   (9,  2, 'outflow', '🎬', 'Subscription',   79000, 0),
   (10, 2, 'outflow', '💊', 'Doctor visit',  400000, 0);
 
--- Records -- Budget 3: March (review)
+-- Records -- Budget 3: March (closed)
 INSERT INTO records (id, budget_id, type, emoji, label, amount, is_adjustment) VALUES
   (11, 3, 'inflow',  '💼', 'Salary',       5500000, 0),
   (12, 3, 'inflow',  '🎁', 'Bonus',         500000, 0),

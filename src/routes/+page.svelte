@@ -13,12 +13,12 @@
 	import DuplicateBudgetModal from '$lib/components/DuplicateBudgetModal.svelte';
 	import DeleteBudgetModal from '$lib/components/DeleteBudgetModal.svelte';
 
-	// Sort: active(needs review) → active → plan → closed, review/unknown last, then id DESC.
+	// Sort: active(needs review) → active → plan → closed, unknown last, then id DESC.
 	function rank(b: BudgetSummary): number {
 		if (b.status === 'active') return needsReview(b) ? 0 : 1;
 		if (b.status === 'plan') return 2;
 		if (b.status === 'closed') return 3;
-		return 4; // 'review' / unknown last
+		return 4; // unknown last
 	}
 
 	// Date-range filter state.

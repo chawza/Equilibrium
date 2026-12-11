@@ -9,7 +9,7 @@ const VALID_TAG_COLORS: &[&str] = &[
     "pink", "gray",
 ];
 
-const VALID_BUDGET_STATUSES: &[&str] = &["plan", "active", "review", "closed"];
+const VALID_BUDGET_STATUSES: &[&str] = &["plan", "active", "closed"];
 
 pub fn validate_budget_name(name: &str) -> Result<(), String> {
     let trimmed = name.trim();
@@ -148,4 +148,21 @@ pub fn validate_tag_color(color: &str) -> Result<(), String> {
         ));
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn budget_status_accepts_lifecycle_values() {
+        for status in ["plan", "active", "closed"] {
+            assert!(validate_budget_status(status).is_ok(), "{status} should be valid");
+        }
+    }
+
+    #[test]
+    fn budget_status_rejects_removed_review() {
+        assert!(validate_budget_status("review").is_err());
+    }
 }

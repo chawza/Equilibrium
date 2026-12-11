@@ -37,6 +37,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "budgets_notes",
         up: m3_budgets_notes,
     },
+    Migration {
+        version: 4,
+        name: "remove_review_status",
+        up: m4_remove_review_status,
+    },
 ];
 
 // ── Migration runner ──────────────────────────────────────────────────────────
@@ -132,6 +137,14 @@ fn m3_budgets_notes(conn: &Connection) -> rusqlite::Result<()> {
     Ok(())
 }
 
+/// v4: The `review` lifecycle status was removed (issue #13).
+/// Former review budgets become `active`; once past their end date they surface
+/// as the client-side "Needs review" badge, which preserves their meaning.
+fn m4_remove_review_status(conn: &Connection) -> rusqlite::Result<()> {
+    conn.execute("UPDATE budgets SET status = 'active' WHERE status = 'review'", [])?;
+    Ok(())
+}
+
 // ── Tests ─────────────────────────────────────────────────────────────────────
 
 #[cfg(test)]
@@ -153,7 +166,7 @@ mod tests {
         let conn = raw_conn();
         run_migrations(&conn).unwrap();
 
-        // All three versions recorded.
+        // All versions recorded.
         let versions: Vec<i32> = {
             let mut stmt = conn
                 .prepare("SELECT version FROM schema_migrations ORDER BY version")
@@ -163,7 +176,7 @@ mod tests {
                 .collect::<rusqlite::Result<_>>()
                 .unwrap()
         };
-        assert_eq!(versions, vec![1, 2, 3]);
+        assert_eq!(versions, vec![1, 2, 3, 4]);
 
         // budgets table has a `notes` column.
         let has_notes: bool = {
@@ -197,7 +210,7 @@ mod tests {
 
         run_migrations(&conn).unwrap();
 
-        // All three migrations recorded.
+        // All migrations recorded.
         let count: i32 = conn
             .query_row(
                 "SELECT COUNT(*) FROM schema_migrations",
@@ -205,7 +218,7 @@ mod tests {
                 |row| row.get(0),
             )
             .unwrap();
-        assert_eq!(count, 3);
+        assert_eq!(count, 4);
 
         // The pre-existing budget row is intact, now with notes = NULL.
         let notes: Option<String> = conn
@@ -233,6 +246,28 @@ mod tests {
                 |row| row.get(0),
             )
             .unwrap();
-        assert_eq!(count, 3, "each migration should be recorded exactly once");
+        assert_eq!(count, 4, "each migration should be recorded exactly once");
+    }
+
+    #[test]
+    fn review_budgets_migrate_to_active() {
+        let conn = raw_conn();
+        conn.execute_batch(super::super::schema::SCHEMA).unwrap();
+        conn.execute(
+            "INSERT INTO budgets (name, start_date, end_date, status) VALUES
+                ('Reviewing', '2025-03-01', '2025-03-31', 'review'),
+                ('Closed', '2025-02-01', '2025-02-28', 'closed')",
+            [],
+        )
+        .unwrap();
+
+        run_migrations(&conn).unwrap();
+
+        let status_of = |name: &str| -> String {
+            conn.query_row("SELECT status FROM budgets WHERE name = ?1", [name], |row| row.get(0))
+                .unwrap()
+        };
+        assert_eq!(status_of("Reviewing"), "active");
+        assert_eq!(status_of("Closed"), "closed");
     }
 }
