@@ -348,6 +348,29 @@ pub fn duplicate_budget(
     load_budget_by_id(conn, new_budget_id)
 }
 
+/// Today's date in the user's local time, as ISO `YYYY-MM-DD`.
+///
+/// This is the only place record logic reads the clock. Everything below takes
+/// `today` as an argument so tests can pin the date instead of depending on when
+/// they run.
+pub(crate) fn local_today(conn: &Connection) -> String {
+    conn.query_row("SELECT date('now','localtime')", [], |row| row.get(0))
+        .unwrap_or_default()
+}
+
+/// Whether a record added to `budget_id` on `today` is an adjustment: true only if
+/// the budget is active AND strictly past its end_date (end_date < today — the
+/// "needs review" condition). Dates are ISO ("2026-06-01"), so they compare lexically.
+pub(crate) fn is_adjustment_on(conn: &Connection, budget_id: i32, today: &str) -> bool {
+    conn.query_row(
+        "SELECT status, end_date FROM budgets WHERE id = ?1",
+        params![budget_id],
+        |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)),
+    )
+    .map(|(status, end_date)| status == "active" && end_date.as_str() < today)
+    .unwrap_or(false)
+}
+
 pub fn create_record(
     conn: &Connection,
     budget_id: i32,
@@ -357,30 +380,24 @@ pub fn create_record(
     amount: i32,
     notes: Option<&str>,
 ) -> Result<BudgetRecord> {
-    // Determine is_adjustment: true only if the parent budget is active AND strictly
-    // past its end_date (i.e. end_date < today — the "needs review" condition).
-    let is_adjustment = {
-        let result: Option<(String, String)> = conn
-            .query_row(
-                "SELECT status, end_date FROM budgets WHERE id = ?1",
-                params![budget_id],
-                |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)),
-            )
-            .ok();
-        if let Some((status, end_date)) = result {
-            if status == "active" {
-                let today: String = conn
-                    .query_row("SELECT date('now','localtime')", [], |row| row.get(0))
-                    .unwrap_or_default();
-                // Strictly past: end_date is ISO ("2026-06-01") — compares lexically with date('now')
-                end_date < today
-            } else {
-                false
-            }
-        } else {
-            false
-        }
-    };
+    let today = local_today(conn);
+    create_record_on(conn, budget_id, record_type, emoji, label, amount, notes, &today)
+}
+
+/// `create_record` with an explicit `today`, so the adjustment rule can be tested
+/// against a fixed date.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn create_record_on(
+    conn: &Connection,
+    budget_id: i32,
+    record_type: &str,
+    emoji: &str,
+    label: &str,
+    amount: i32,
+    notes: Option<&str>,
+    today: &str,
+) -> Result<BudgetRecord> {
+    let is_adjustment = is_adjustment_on(conn, budget_id, today);
 
     conn.execute(
         "INSERT INTO records (budget_id, type, emoji, label, amount, notes, is_adjustment) \
@@ -963,31 +980,58 @@ mod tests {
     }
 
     // ── is_adjustment boundary dates ─────────────────────────────────────────
+    //
+    // These pin `today` instead of reading the clock, so they give the same
+    // result whatever day (or second around midnight) the suite runs.
+
+    const PINNED_TODAY: &str = "2026-06-15";
+
+    fn adjustment_for_end_date(end_date: &str, today: &str) -> bool {
+        let conn = test_conn();
+        let budget = create_budget(&conn, "Active", "2020-01-01", end_date, None).unwrap();
+        update_budget(&conn, budget.id, "Active", "2020-01-01", end_date, "active", None).unwrap();
+        create_record_on(&conn, budget.id, "outflow", "📝", "Item", 100, None, today)
+            .unwrap()
+            .is_adjustment
+    }
 
     #[test]
     fn is_adjustment_boundary_today_not_overdue() {
-        let conn = test_conn();
         // end_date == today: strictly-past condition is false (not overdue yet)
-        let today: String = conn
-            .query_row("SELECT date('now','localtime')", [], |row| row.get(0))
-            .unwrap();
-        let budget = create_budget(&conn, "Ends Today", "2020-01-01", &today, None).unwrap();
-        update_budget(&conn, budget.id, "Ends Today", "2020-01-01", &today, "active", None).unwrap();
-        let record = create_record(&conn, budget.id, "outflow", "📝", "Item", 100, None).unwrap();
-        assert!(!record.is_adjustment, "end_date == today must not set is_adjustment");
+        assert!(
+            !adjustment_for_end_date(PINNED_TODAY, PINNED_TODAY),
+            "end_date == today must not set is_adjustment"
+        );
     }
 
     #[test]
     fn is_adjustment_boundary_yesterday_is_overdue() {
-        let conn = test_conn();
         // end_date == yesterday: strictly past → is_adjustment = true
-        let yesterday: String = conn
-            .query_row("SELECT date('now','localtime','-1 day')", [], |row| row.get(0))
-            .unwrap();
-        let budget = create_budget(&conn, "Ended Yesterday", "2020-01-01", &yesterday, None).unwrap();
-        update_budget(&conn, budget.id, "Ended Yesterday", "2020-01-01", &yesterday, "active", None).unwrap();
-        let record = create_record(&conn, budget.id, "outflow", "📝", "Item", 100, None).unwrap();
-        assert!(record.is_adjustment, "end_date == yesterday must set is_adjustment");
+        assert!(
+            adjustment_for_end_date("2026-06-14", PINNED_TODAY),
+            "end_date == yesterday must set is_adjustment"
+        );
+    }
+
+    #[test]
+    fn is_adjustment_boundary_tomorrow_not_overdue() {
+        assert!(!adjustment_for_end_date("2026-06-16", PINNED_TODAY));
+    }
+
+    #[test]
+    fn is_adjustment_across_year_end() {
+        // A budget ending Dec 31 is not overdue on Dec 31, and is overdue on Jan 1.
+        assert!(!adjustment_for_end_date("2026-12-31", "2026-12-31"));
+        assert!(adjustment_for_end_date("2026-12-31", "2027-01-01"));
+    }
+
+    #[test]
+    fn local_today_is_iso_date() {
+        let conn = test_conn();
+        let today = local_today(&conn);
+        assert_eq!(today.len(), 10, "expected YYYY-MM-DD, got {today:?}");
+        assert_eq!(&today[4..5], "-");
+        assert_eq!(&today[7..8], "-");
     }
 
     // ── get_stats_summary ────────────────────────────────────────────────────
