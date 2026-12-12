@@ -460,6 +460,9 @@ pub fn import_groups(
             .collect()
     };
 
+    // Read the clock once for the whole import.
+    let today = crate::db::budgets::local_today(conn);
+
     conn.execute_batch("BEGIN;").map_err(|e| e.to_string())?;
 
     let result = (|| -> std::result::Result<ImportResult, String> {
@@ -514,33 +517,8 @@ pub fn import_groups(
                 }
 
                 // Determine is_adjustment: true only if budget is active and past end_date.
-                let is_adjustment: bool = conn
-                    .query_row(
-                        "SELECT status, end_date FROM budgets WHERE id = ?1",
-                        params![budget_id],
-                        |row| {
-                            Ok((
-                                row.get::<_, String>(0)?,
-                                row.get::<_, String>(1)?,
-                            ))
-                        },
-                    )
-                    .ok()
-                    .map(|(status, end_date)| {
-                        if status == "active" {
-                            let today: String = conn
-                                .query_row(
-                                    "SELECT date('now','localtime')",
-                                    [],
-                                    |row| row.get(0),
-                                )
-                                .unwrap_or_default();
-                            end_date < today
-                        } else {
-                            false
-                        }
-                    })
-                    .unwrap_or(false);
+                let is_adjustment =
+                    crate::db::budgets::is_adjustment_on(conn, budget_id, &today);
 
                 // Insert the record.
                 conn.execute(
