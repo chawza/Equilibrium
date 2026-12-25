@@ -46,12 +46,20 @@ Header: "Budgets" page title + "New budget" button (sm, default variant, Plus ic
 - When active: keeps only budgets whose date range overlaps the filter window (start..end inclusive)
 - "No budgets overlap this date range." empty state when filter active and nothing matches
 
-Budget cards in a single column, gap `10px`. Sort order: `active (needs review) → active → plan → closed`, then by `id DESC` within each group. Closed cards: `opacity: 0.55`.
+**Year headings:** cards are grouped under a year heading (`text-section-heading`, margin-bottom 10px, 24px between years), newest year first. A budget belongs to the year of its start date.
+
+Budget cards in a single column, gap `10px`. Sort order inside a year: `active (needs review) → active → plan → closed`, then by `id DESC`. Closed cards: `opacity: 0.55`.
 
 **Each budget card** (hoverable, padding `14px 18px`):
 - Row 1: budget name (15px/600, -0.01em) + right-aligned status badges
 - Row 2: date range caption — if overdue: "· ended X day(s) ago" in amber
 - Row 3 (margin-top 14px): inflow ↑ amount (green) + outflow ↓ amount (red) + net balance right-aligned
+
+**Pager** (below the list, 16px gap): 6 budgets per page, counted across years, so a year can continue on the next page under its own heading.
+- Left: "1–6 of 21 budgets" caption. Right: previous button, "Page 1 of 4", next button (30×30, `opacity: 0.4` when disabled)
+- Hidden when everything fits on one page
+- Changing page scrolls to the top; changing or clearing the date filter returns to page 1
+- Opening a budget and going back returns to the same page
 
 **"Needs review" badge:** shown before the status badge when `status === 'active'` and past `endDate`. Uses amber tag colors + alert icon.
 
