@@ -134,16 +134,19 @@ class BudgetsStore {
 		if (this.current?.id === id) this.current = null;
 	}
 
+	/** Update name, dates and status. `update_budget` overwrites every column, so the
+	 *  budget's existing note is passed back unchanged; use `saveNotes` to edit it. */
 	async updateMeta(
 		id: number,
 		name: string,
 		startDate: string,
 		endDate: string,
-		status: string,
-		notes?: string | null
+		status: string
 	): Promise<Budget> {
+		const notes =
+			this.current?.id === id ? this.current.notes : unwrap(await commands.getBudget(id)).notes;
 		const detail = asBudget(
-			unwrap(await commands.updateBudget(id, name, startDate, endDate, status, notes ?? null))
+			unwrap(await commands.updateBudget(id, name, startDate, endDate, status, notes))
 		);
 		// Update current (keep its records)
 		if (this.current?.id === id) {

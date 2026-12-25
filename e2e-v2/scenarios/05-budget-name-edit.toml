@@ -1,5 +1,6 @@
 # fixture: 05-budget-name-edit.sql
 # url: /budget/1
+# dbcheck: Save for the trip|SELECT notes FROM budgets WHERE id = 1;
 # Rename a budget via the pencil button; new name persists to the dashboard.
 
 [scenario]
