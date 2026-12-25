@@ -2,7 +2,7 @@
 
 6 navigable screens (4 primary sidebar routes + Budget Form detail + Import CSV). All are full-height pages inside the sidebar shell. Content is centered with `max-width` per screen.
 
-Open `CLAUDE_DESIGN/Equilibrium.html` in a browser for interactive reference.
+See the [design canvas](https://claude.ai/artifact/CSWZV7db8gdscf19q3kQzZ) for how each screen looks, in light and dark.
 
 ---
 
@@ -15,7 +15,7 @@ body (overflow: hidden, height: 100vh)
     │     logo (34px rounded square)
     │     nav icons (38×38 ghost buttons, gap 2px)
     │     spacer (flex: 1)
-    │     version label ("v1.0", 10px, muted, 0.6 opacity)
+    │     version label ("v" + app version, 10px, muted, 0.6 opacity)
     └── <main> — flex: 1, overflow: auto, padding: 32px
           page content
 ```
@@ -57,6 +57,7 @@ Budget cards in a single column, gap `10px`. Sort order: `active (needs review) 
 
 **Interactions:**
 - Click card → `/budget/:id`
+- Right-click card → context menu: Duplicate (dialog with name and dates) and Delete (confirm dialog)
 - "New budget" → `create_budget` with current month name + first/last of month → navigate to form
 
 ---
@@ -75,9 +76,9 @@ Budget cards in a single column, gap `10px`. Sort order: `active (needs review) 
 **Budget notes** (`BudgetNotes`):
 Three display states controlled by whether content exists and whether the user has expanded it:
 - **Empty:** faint "Add a note" inline button (note icon, 13px muted text). Click → enters edit mode.
-- **Collapsed:** single-line summary row — note icon + first line of text (truncated, ellipsis) + chevron-right indicator. Click → expands.
-- **Expanded:** left border rail (`2px solid hsl(var(--border))`, `padding-left: 14px`), "NOTES" uppercase label + edit + collapse buttons, rendered markdown content (`click to edit`).
-- **Edit mode:** auto-resizing textarea with ring focus shadow, hint text "Markdown · Esc or Save to render", and a Save button (`mousedown` commits to avoid blur race). Esc also commits.
+- **Collapsed:** single-line summary row — note icon + first line of text (truncated, ellipsis) + chevron-down indicator. Click → expands.
+- **Expanded:** "Notes" collapse button + Edit button, rendered markdown content (click to edit).
+- **Edit mode:** left border rail (`2px solid hsl(var(--border))`, `padding-left: 14px`), auto-resizing textarea, hint text "Markdown · Esc or Save to render", and a Save button (`mousedown` commits to avoid blur race). Esc discards the changes.
 - Supports: `#/##/###` headings, `- / * / +` bullet lists, `1. 2.` ordered lists, `>` blockquote, `**bold**`, `*italic*`, `` `code` ``, `[text](url)` links, `---` separator.
 
 **T-Account layout:**
@@ -118,12 +119,18 @@ Three display states controlled by whether content exists and whether the user h
 - One row per tag used in this budget. A multi-tagged record contributes its full amount to each attached tag.
 - Untagged records are excluded.
 - Empty state: "No tagged records yet." when the budget has records but none carry tags.
-- Row layout: `[TagBadge 96px] [inflow amount 96px + bar] [outflow amount 96px + bar]`.
+- Row layout: TagBadge (96px) beside two stacked lines, inflow above outflow, each with its amount (96px) and a bar.
 - Rows sort by combined inflow + outflow total descending.
+
+**Tag filter** (screen-only, not saved):
+- Click a tag on a record or in "By tag" to filter. With several tags, a record must carry all of them.
+- Filter line above the T-account: "X of Y records" + active tags (click to remove) + "Clear filter".
+- Columns show "Filtered total" with "of Rp X" below it, and `No inflow carries "tag"` when nothing matches.
+- The balance summary always uses every record. "By tag" keeps its full totals, dims unselected tags and hides tags that would match nothing ("N more tags hidden — no matching records").
 
 **Status Stepper popover** (280px wide):
 - Label "BUDGET LIFECYCLE" (11px, semibold, uppercase)
-- Horizontal progress: 4 dots connected by lines (past = blue with check, current = solid blue ring, future = border-only)
+- Horizontal progress: 3 dots (plan, active, closed) connected by lines (past = blue with check, current = solid blue ring, future = border-only)
 - Clickable list of stages with name + description
 - Footer: "Stages run in order, but you can jump to any stage."
 
@@ -177,21 +184,25 @@ Filter state persists to `localStorage('eq_statsFilter')` as `{ tagIds: string[]
 
 **Max-width:** 620px, centered
 
-Header: "Tags" + "New tag" button (sm). Subtitle: "N tags · rename or recolor a tag to update it everywhere it's used."
+Header: "Tags" + "New tag" button (sm). Subtitle: "N tags · select a tag to view its records and edit it."
 
 **Create form** (collapsible card, ring-tinted border when open):
 - Text input (flex 1) + live tag preview pill
 - Color picker (10 swatches, 24×24, dot colors)
 - Cancel + "Create tag" buttons
 
-**Tag list** (single card):
-- Each row: TagBadge (min-width 150px) + usage count (flex 1) + edit button (ghost icon-sm)
-- Row dividers: `1px solid hsl(var(--border))`, `margin: 0 18px`
+**Search and sort:** "Search tags…" input + segmented control (A–Z / Most used / Least used).
 
-**Edit mode** (replaces row in-place):
-- Background: `hsl(var(--accent) / 0.5)`
-- Input + live preview + color picker
-- Footer: Delete (destructive ghost + confirm popover) | Cancel + Save
+**Tag list** (single card, 10 per page):
+- Each row: TagBadge (150px column) + usage count + chevron. Click → tag detail
+- Row dividers: `1px solid hsl(var(--border))`
+- Pagination below when there are more than 10 tags
+- Empty states: "No tags yet. Create one to get started." and "No tags match your search."
+
+**Tag detail** (replaces the list, same route):
+- "All tags" back button
+- Edit card: live preview badge + record count + totals, name input, color picker, "Delete" (confirm popover) and "Save changes" (dimmed until something changes)
+- Records: "Search records by title…" + All / Inflow / Outflow control, list of 6 per page. Click a record → its budget, with that record open for editing
 
 **Validation:**
 - Empty name → "Tag name cannot be empty."
@@ -203,20 +214,22 @@ Changes must propagate immediately across all budgets and records.
 
 ## 5. Settings (`/settings`)
 
-**Max-width:** 560px, centered. 5 sections:
+**Max-width:** 560px, centered. 5 sections, in this order: Appearance, Help, Data, Danger Zone, About.
 
 **Appearance**
 - Dark mode toggle row: icon (Moon/Sun) + label + description + `ThemeSwitch` (iOS-style 44×26 pill button)
+- Date format row: Calendar icon + segmented control (Jun 1 / ISO / Long / D M), example on hover
 
 **Data** (one card, rows with dividers)
 - Export to CSV (Download icon + outline button) → exports all records as a spreadsheet
-- Import from CSV (Upload icon + outline button) → navigates to the `import` page (`ImportCsv`)
+- Import from CSV (Upload icon + outline button) → navigates to `/import`; a "template" button beside it downloads a starter CSV
 - Backup database (Database icon + outline button) → saves a full SQLite snapshot
-- Restore database (swap icon + outline button) → replaces all current data with a backup file; confirmation: inline "Overwrite all? [Cancel] [Restore]"
+- Restore database (Upload icon + outline button) → replaces all current data with a backup file; confirmation: inline "Replaces all data and restarts. Sure? [Cancel] [Restore]", then a full-window "Restoring database…" overlay
 
 **Help** (one card, rows with dividers)
 - App Tour (Book icon + "Show again" outline button) → opens `TourModal`
 - Budget Guide (Grid icon + "Show again" outline button) → opens `BudgetGuideModal`
+- Tag Filter Guide (Filter icon + "Show again" outline button) → opens `TagFilterGuideModal`
 - Keyboard Shortcuts (Keyboard icon + "View" outline button) → opens `KeyboardShortcutDialog`
 
 **Danger Zone** (card with `border-color: hsl(var(--destructive) / 0.2)`)
@@ -237,20 +250,20 @@ Accessed from Settings → "Import from CSV". Sidebar shows `settings` as active
 **Max-width:** 640px, centered
 
 **Header:**
-- Ghost back button (icon-sm) + "Import from CSV" page title (24px/600)
+- Ghost back button (icon-sm) + "Import from CSV" title (18px/700)
 - Subtitle: "Upload a CSV of records. Accept or decline each one before adding them to your budgets."
 
-**Drop area** (full-width `<label>` element):
+**Browse area** (full-width button; no drag and drop):
 - Dashed border (`1.5px dashed hsl(var(--border))`), `padding: 40px 24px`, center-aligned
-- Upload icon (44×44 rounded bg) + heading + caption "Accepts .csv exported from Equilibrium"
-- Drag-over state: border → `hsl(var(--ring))`, background → `hsl(var(--accent))`
-- Clicking the label triggers hidden `<input type="file" accept=".csv">`
+- Upload icon (44×44 rounded bg) + "Click to browse a CSV file" + caption "Accepts .csv exported from Equilibrium"
+- Hover: border → `hsl(var(--ring))`, background → `hsl(var(--accent))`
+- Click opens the native file picker
 
-**Template link** (below drop area):
-- "Not sure about the format?" caption + "Download template" underline button + Download icon
+**Template** (the "template" button is in Settings, beside Import):
 - Downloads a starter CSV with headers: `budget, budget_start, budget_end, type, emoji, label, amount, tags, notes` (9 cols — no `is_adjustment`; see `docs/data-model.md` CSV section)
 
 **Preview section** (shown after file is loaded):
+- Rows that can't be read are listed in a red "N rows skipped" box above the preview
 - Heading "Preview" + caption: `{filename} · N records across M budgets · K declined`
 - "Clear" ghost button to reset
 - Records grouped by budget — one `EqCard` per budget group:
