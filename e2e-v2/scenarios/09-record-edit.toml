@@ -1,6 +1,8 @@
 # fixture: 09-record-edit.sql
 # url: /budget/1
+# dbcheck: 🎁|SELECT emoji FROM records WHERE id = 1;
 # Edit a record's amount: Cancel reverts, Save persists.
+# The hand-picked icon survives the edit (dbcheck, issue #33).
 # (Enter/Escape keyboard paths can't be driven — macOS enigo limitation — so
 # the explicit Save/Cancel buttons are used, same as the v1 suite.)
 

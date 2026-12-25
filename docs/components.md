@@ -60,6 +60,7 @@ Some UI patterns are rendered inline in their route rather than as standalone co
 - Row 2: notes input (full width)
 - Row 3: TagEditor + cancel/save actions
 - Label input triggers emoji auto-suggest on keystroke (calls `auto_suggest_emoji` via IPC)
+- A new record takes the suggested icon unless one is picked. A saved record keeps its icon, even when renamed, until another is picked
 
 **EmojiGrid:**
 - Suggested section: single 34×34 button — the auto-suggested emoji from the current label

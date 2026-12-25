@@ -31,6 +31,8 @@ Misc:              💡 📝
 
 Suggestion is **Rust-only** — no TypeScript keyword mirror. The IPC command `auto_suggest_emoji(label) → String` is called on every keystroke in record edit mode.
 
+The suggestion becomes the icon of a new record only. Editing a saved record keeps its icon, and the suggestion is only offered in the picker's Suggested slot.
+
 ### Architecture
 
 A swappable-backend design lives under `src-tauri/src/emoji/`:

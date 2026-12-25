@@ -20,6 +20,8 @@
 		record: BudgetRec;
 		type: RecordType;
 		editing: boolean;
+		/** True for the unsaved new-record row, the only one whose icon follows the label. */
+		isDraft?: boolean;
 		onstartedit: () => void;
 		onstopedit: () => void;
 		onsave: (payload: SavePayload) => void;
@@ -32,7 +34,7 @@
 	}
 
 	let {
-		record, type, editing, onstartedit, onstopedit, onsave, ondelete, onsettags,
+		record, type, editing, isDraft = false, onstartedit, onstopedit, onsave, ondelete, onsettags,
 		activeTagIds = [], ontoggletag
 	}: Props = $props();
 
@@ -44,8 +46,8 @@
 	let showEmojiPicker = $state(false);
 	let hovered = $state(false);
 
-	// Whether the user explicitly clicked an emoji in the picker.
-	// When false, save will call the backend for an authoritative suggestion.
+	// Whether the icon is settled: picked in the picker, or already saved on the record.
+	// When false (a new record without a pick), save uses the backend's suggestion.
 	let manualEmoji = $state(false);
 	// Latest suggestion returned by the backend (shown in the picker's Suggested slot).
 	let suggestedEmoji = $state('📝');
@@ -61,7 +63,7 @@
 				editEmoji = record.emoji;
 				editNotes = record.notes ?? '';
 				showEmojiPicker = false;
-				manualEmoji = false;
+				manualEmoji = !isDraft;
 				suggestedEmoji = record.emoji;
 			});
 		}
@@ -75,9 +77,9 @@
 	}
 
 	// Debounced live suggestion — updates as the user types (200ms delay).
-	// Only runs when the user hasn't made a manual pick.
+	// Keeps the picker's Suggested slot current; it never replaces a settled icon.
 	$effect(() => {
-		if (manualEmoji) return;
+		if (!editing) return;
 		const label = editLabel;
 		const timer = setTimeout(() => refreshSuggestion(), 200);
 		return () => clearTimeout(timer);
