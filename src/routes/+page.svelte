@@ -9,17 +9,16 @@
 	import { dateFormatStore } from '$lib/stores/dateformat.svelte';
 	import { STATUS_BADGE, NEEDS_REVIEW_BADGE } from '$lib/constants/status-badge';
 	import type { BudgetSummary, BudgetStatus } from '$lib/types';
+	import {
+		BUDGETS_PER_PAGE,
+		sortBudgets,
+		paginateBudgets,
+		groupByYear,
+	} from '$lib/utils/budget-list';
+	import Pager from '$lib/components/Pager.svelte';
 	import BudgetContextMenu from '$lib/components/BudgetContextMenu.svelte';
 	import DuplicateBudgetModal from '$lib/components/DuplicateBudgetModal.svelte';
 	import DeleteBudgetModal from '$lib/components/DeleteBudgetModal.svelte';
-
-	// Sort: active(needs review) → active → plan → closed, unknown last, then id DESC.
-	function rank(b: BudgetSummary): number {
-		if (b.status === 'active') return needsReview(b) ? 0 : 1;
-		if (b.status === 'plan') return 2;
-		if (b.status === 'closed') return 3;
-		return 4; // unknown last
-	}
 
 	// Date-range filter state.
 	let filterStart = $state('');
@@ -36,9 +35,25 @@
 		)
 	);
 
-	const sorted = $derived(
-		[...filtered].sort((a, b) => rank(a) - rank(b) || b.id - a.id)
-	);
+	const currentPage = $derived(paginateBudgets(sortBudgets(filtered), budgetsStore.listPage));
+	const yearGroups = $derived(groupByYear(currentPage.budgets));
+
+	let listContainer = $state<HTMLElement>();
+
+	function goToPage(page: number) {
+		budgetsStore.listPage = page;
+		listContainer?.closest('main')?.scrollTo({ top: 0 });
+	}
+
+	function resetPage() {
+		budgetsStore.listPage = 1;
+	}
+
+	function clearFilter() {
+		filterStart = '';
+		filterEnd = '';
+		resetPage();
+	}
 
 	onMount(() => {
 		budgetsStore.load();
@@ -112,7 +127,7 @@
 
 <svelte:window onkeydown={handleDashboardKeydown} />
 
-<div class="page-enter" style="max-width: 720px; margin: 0 auto;">
+<div bind:this={listContainer} class="page-enter" style="max-width: 720px; margin: 0 auto;">
 	<!-- Header -->
 	<div
 		style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 28px;"
@@ -139,6 +154,7 @@
 		<input
 			type="date"
 			bind:value={filterStart}
+			oninput={resetPage}
 			max={filterEnd || undefined}
 			aria-label="Filter from date"
 			style="
@@ -153,6 +169,7 @@
 		<input
 			type="date"
 			bind:value={filterEnd}
+			oninput={resetPage}
 			min={filterStart || undefined}
 			aria-label="Filter to date"
 			style="
@@ -166,7 +183,7 @@
 		{#if filterActive}
 			<button
 				type="button"
-				onclick={() => { filterStart = ''; filterEnd = ''; }}
+				onclick={clearFilter}
 				style="
 					background: transparent; border: none; cursor: pointer; padding: 0 6px;
 					font-family: inherit; font-size: 13px; font-weight: 500;
@@ -213,7 +230,7 @@
 		</div>
 
 	<!-- Empty: filter has no results -->
-	{:else if sorted.length === 0}
+	{:else if filtered.length === 0}
 		<div
 			style="
 				border: 1px solid hsl(var(--border));
@@ -226,7 +243,7 @@
 			<p class="text-caption">No budgets overlap this date range.</p>
 			<button
 				type="button"
-				onclick={() => { filterStart = ''; filterEnd = ''; }}
+				onclick={clearFilter}
 				style="
 					margin-top: 10px; background: transparent; border: none; cursor: pointer;
 					font-family: inherit; font-size: 13px; font-weight: 500;
@@ -239,128 +256,151 @@
 
 	<!-- Budget card list -->
 	{:else}
-		<div style="display: flex; flex-direction: column; gap: 10px;">
-			{#each sorted as b}
-				{@const inflow = b.totalInflow}
-				{@const outflow = b.totalOutflow}
-				{@const net = inflow - outflow}
-				{@const review = needsReview(b)}
-				{@const isClosed = b.status === 'closed'}
-				{@const overdue = daysOverdue(b)}
-				{@const mode = themeStore.value === 'dark' ? 'dark' : 'light'}
-				{@const statusColors = STATUS_BADGE[b.status as BudgetStatus][mode]}
-				{@const reviewColors = NEEDS_REVIEW_BADGE[mode]}
-
-				<!-- Card — left-click opens, right-click shows context menu -->
-				<div
-					role="button"
-					tabindex="0"
-					onclick={() => goto(`/budget/${b.id}`)}
-					onkeydown={(e) => e.key === 'Enter' && goto(`/budget/${b.id}`)}
-					oncontextmenu={(e) => openMenu(b, e)}
-					style="
-						background: hsl(var(--card));
-						border: 1px solid hsl(var(--border));
-						border-radius: var(--radius);
-						padding: 14px 18px;
-						cursor: pointer;
-						opacity: {isClosed ? 0.55 : 1};
-						transition: border-color 0.15s, box-shadow 0.15s, opacity 0.15s;
-					"
-					onmouseenter={(e) => {
-						const el = e.currentTarget as HTMLElement;
-						el.style.borderColor = 'hsl(var(--muted-foreground) / 0.3)';
-						el.style.boxShadow = '0 1px 3px hsl(var(--foreground) / 0.04)';
-					}}
-					onmouseleave={(e) => {
-						const el = e.currentTarget as HTMLElement;
-						el.style.borderColor = 'hsl(var(--border))';
-						el.style.boxShadow = 'none';
-					}}
-				>
-					<!-- Row 1: name + badges -->
-					<div
-						style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px;"
+		<div style="display: flex; flex-direction: column; gap: 24px;">
+			{#each yearGroups as group (group.year)}
+				<section aria-labelledby="year-{group.year}">
+					<h2
+						id="year-{group.year}"
+						class="text-section-heading"
+						style="margin-bottom: 10px; font-variant-numeric: tabular-nums;"
 					>
-						<span
-							style="font-size: 15px; font-weight: 600; letter-spacing: -0.01em; color: hsl(var(--foreground));"
-						>
-							{b.name}
-						</span>
-						<div style="display: flex; align-items: center; gap: 8px;">
-							{#if review}
-								<!-- Needs-review amber badge -->
-								<span
-									style="
-										display: inline-flex; align-items: center; gap: 4px;
-										padding: 2px 8px 2px 6px; border-radius: 9999px;
-										font-size: 12px; font-weight: 600; line-height: 18px;
-										white-space: nowrap;
-										background: {reviewColors.bg}; color: {reviewColors.fg};
-									"
-								>
-									<AlertTriangle size={13} />
-									Needs review
-								</span>
-							{/if}
-							<!-- Status badge -->
-							<span
+						{group.year}
+					</h2>
+					<div style="display: flex; flex-direction: column; gap: 10px;">
+						{#each group.budgets as b (b.id)}
+							{@const inflow = b.totalInflow}
+							{@const outflow = b.totalOutflow}
+							{@const net = inflow - outflow}
+							{@const review = needsReview(b)}
+							{@const isClosed = b.status === 'closed'}
+							{@const overdue = daysOverdue(b)}
+							{@const mode = themeStore.value === 'dark' ? 'dark' : 'light'}
+							{@const statusColors = STATUS_BADGE[b.status as BudgetStatus][mode]}
+							{@const reviewColors = NEEDS_REVIEW_BADGE[mode]}
+
+							<!-- Card — left-click opens, right-click shows context menu -->
+							<div
+								role="button"
+								tabindex="0"
+								onclick={() => goto(`/budget/${b.id}`)}
+								onkeydown={(e) => e.key === 'Enter' && goto(`/budget/${b.id}`)}
+								oncontextmenu={(e) => openMenu(b, e)}
 								style="
-									display: inline-flex; align-items: center;
-									padding: 2px 8px; border-radius: 9999px;
-									font-size: 12px; font-weight: 500; line-height: 18px;
-									white-space: nowrap;
-									background: {statusColors.bg}; color: {statusColors.fg};
+									background: hsl(var(--card));
+									border: 1px solid hsl(var(--border));
+									border-radius: var(--radius);
+									padding: 14px 18px;
+									cursor: pointer;
+									opacity: {isClosed ? 0.55 : 1};
+									transition: border-color 0.15s, box-shadow 0.15s, opacity 0.15s;
 								"
+								onmouseenter={(e) => {
+									const el = e.currentTarget as HTMLElement;
+									el.style.borderColor = 'hsl(var(--muted-foreground) / 0.3)';
+									el.style.boxShadow = '0 1px 3px hsl(var(--foreground) / 0.04)';
+								}}
+								onmouseleave={(e) => {
+									const el = e.currentTarget as HTMLElement;
+									el.style.borderColor = 'hsl(var(--border))';
+									el.style.boxShadow = 'none';
+								}}
 							>
-								{b.status}
-							</span>
-						</div>
-					</div>
+								<!-- Row 1: name + badges -->
+								<div
+									style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px;"
+								>
+									<span
+										style="font-size: 15px; font-weight: 600; letter-spacing: -0.01em; color: hsl(var(--foreground));"
+									>
+										{b.name}
+									</span>
+									<div style="display: flex; align-items: center; gap: 8px;">
+										{#if review}
+											<!-- Needs-review amber badge -->
+											<span
+												style="
+													display: inline-flex; align-items: center; gap: 4px;
+													padding: 2px 8px 2px 6px; border-radius: 9999px;
+													font-size: 12px; font-weight: 600; line-height: 18px;
+													white-space: nowrap;
+													background: {reviewColors.bg}; color: {reviewColors.fg};
+												"
+											>
+												<AlertTriangle size={13} />
+												Needs review
+											</span>
+										{/if}
+										<!-- Status badge -->
+										<span
+											style="
+												display: inline-flex; align-items: center;
+												padding: 2px 8px; border-radius: 9999px;
+												font-size: 12px; font-weight: 500; line-height: 18px;
+												white-space: nowrap;
+												background: {statusColors.bg}; color: {statusColors.fg};
+											"
+										>
+											{b.status}
+										</span>
+									</div>
+								</div>
 
-					<!-- Row 2: date range + overdue hint -->
-					<div class="text-caption" style="display: flex; gap: 6px; margin-bottom: 14px;">
-						<span>{formatDate(b.startDate, dateFormatStore.value)} – {formatDate(b.endDate, dateFormatStore.value)}</span>
-						{#if review}
-							<span style="color: {reviewColors.fg}; font-weight: 500;">
-								·&nbsp;{overdue === 0
-									? 'ended today'
-									: `ended ${overdue} day${overdue !== 1 ? 's' : ''} ago`}
-							</span>
-						{/if}
-					</div>
+								<!-- Row 2: date range + overdue hint -->
+								<div class="text-caption" style="display: flex; gap: 6px; margin-bottom: 14px;">
+									<span>{formatDate(b.startDate, dateFormatStore.value)} – {formatDate(b.endDate, dateFormatStore.value)}</span>
+									{#if review}
+										<span style="color: {reviewColors.fg}; font-weight: 500;">
+											·&nbsp;{overdue === 0
+												? 'ended today'
+												: `ended ${overdue} day${overdue !== 1 ? 's' : ''} ago`}
+										</span>
+									{/if}
+								</div>
 
-					<!-- Row 3: inflow / outflow / net -->
-					<div style="display: flex; align-items: baseline; gap: 24px;">
-						<!-- Inflow -->
-						<div style="display: flex; align-items: baseline; gap: 4px;">
-							<span style="font-size: 11px; color: hsl(var(--inflow));">↑</span>
-							<span class="text-amount" style="color: hsl(var(--inflow));">
-								{formatCurrency(inflow)}
-							</span>
-						</div>
-						<!-- Outflow -->
-						<div style="display: flex; align-items: baseline; gap: 4px;">
-							<span style="font-size: 11px; color: hsl(var(--outflow));">↓</span>
-							<span class="text-amount" style="color: hsl(var(--outflow));">
-								{formatCurrency(outflow)}
-							</span>
-						</div>
-						<!-- Net (right-aligned) -->
-						<div style="margin-left: auto;">
-							<span
-								class="text-amount"
-								style="color: {net >= 0
-									? 'hsl(var(--inflow))'
-									: 'hsl(var(--destructive))'};"
-							>
-								{net >= 0 ? '+' : '−'}{formatCurrency(Math.abs(net))}
-							</span>
-						</div>
+								<!-- Row 3: inflow / outflow / net -->
+								<div style="display: flex; align-items: baseline; gap: 24px;">
+									<!-- Inflow -->
+									<div style="display: flex; align-items: baseline; gap: 4px;">
+										<span style="font-size: 11px; color: hsl(var(--inflow));">↑</span>
+										<span class="text-amount" style="color: hsl(var(--inflow));">
+											{formatCurrency(inflow)}
+										</span>
+									</div>
+									<!-- Outflow -->
+									<div style="display: flex; align-items: baseline; gap: 4px;">
+										<span style="font-size: 11px; color: hsl(var(--outflow));">↓</span>
+										<span class="text-amount" style="color: hsl(var(--outflow));">
+											{formatCurrency(outflow)}
+										</span>
+									</div>
+									<!-- Net (right-aligned) -->
+									<div style="margin-left: auto;">
+										<span
+											class="text-amount"
+											style="color: {net >= 0
+												? 'hsl(var(--inflow))'
+												: 'hsl(var(--destructive))'};"
+										>
+											{net >= 0 ? '+' : '−'}{formatCurrency(Math.abs(net))}
+										</span>
+									</div>
+								</div>
+							</div>
+						{/each}
 					</div>
-				</div>
+				</section>
 			{/each}
 		</div>
+		{#if currentPage.pageCount > 1}
+			<Pager
+				page={currentPage.page}
+				pageCount={currentPage.pageCount}
+				pageSize={BUDGETS_PER_PAGE}
+				total={filtered.length}
+				noun="budgets"
+				onchange={goToPage}
+			/>
+		{/if}
 	{/if}
 </div>
 
