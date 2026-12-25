@@ -217,36 +217,39 @@ Things that are easy to get wrong — prioritize these:
 
 # UI
 
-If you are developing UI, you MUST understand the UI pattern from `CLAUDE_DESIGN` directory.
-It is a Claude Design high-fidelity mockup. This is the UI technical source of truth — use it as the primary reference.
+The UI reference is the **design canvas**: https://claude.ai/artifact/CSWZV7db8gdscf19q3kQzZ
 
-```
-CLAUDE_DESIGN
-├── Equilibrium.html            # React entry point
-├── components/*                # prototype component implementations
-│   ├── budget-form.jsx  core.jsx  keyboard-shortcuts.jsx
-│   ├── onboarding.jsx  record-row.jsx  screens-app.jsx  views.jsx
-├── screenshots/*               # ignore — figma dev artifacts
-├── styles.css
-├── tweaks-panel.jsx
-└── uploads/*                   # ignore — user uploaded data
-```
+If you are developing UI, you MUST read the matching page of the canvas first, together with `docs/design-system.md`.
+
+| Canvas page           | Contents                                                                                       |
+| --------------------- | ---------------------------------------------------------------------------------------------- |
+| UI components         | Colors, type, spacing, and every component in light and dark                                   |
+| Budget index          | Budget list, date filter, right-click menu, duplicate and delete dialogs                       |
+| Budget detail         | Records, record editing, notes, status stepper, tag filter, balance states                     |
+| Stats                 | Filters, tiles, charts, empty state                                                            |
+| Tags                  | Tag list, create form, tag detail                                                              |
+| Settings and import   | Settings, confirmations, CSV import and preview                                                |
+| Guides and shortcuts  | Tour, budget guide, tag filter guide, keyboard shortcuts                                       |
+
+**Reading it (Claude sessions):** use the artifact tools to list the canvas files. `project/canvas.json` lists the artboards by page, `project/<Name>.dc.html` is one artboard, and `project/tokens.css` holds the tokens under the same names as `src/app.css`. The canvas is private to its owner; if you can't open it, say so and work from `docs/` and `src/`.
+
+**Changing it:** design changes are discussed and made in the canvas first, not in coding sessions. A coding session reads the canvas and implements it. Its sample data is made up.
 
 ## Docs Index
 
 | File                        | Contents                                                                                     |
 | --------------------------- | -------------------------------------------------------------------------------------------- |
-| `docs/design-system.md`     | Color tokens, typography, tag colors, status badge colors, spacing, logo                     |
+| `docs/design-system.md`     | Look and feel, color tokens, typography, tag colors, status badge colors, spacing, logo      |
 | `docs/data-model.md`        | SQLite schema, TypeScript types, IPC command surface (canonical list: `collect_commands!` in `src-tauri/src/lib.rs`), budget lifecycle |
-| `docs/screens.md`           | All 5 screens — layout, behavior, measurements                                               |
+| `docs/screens.md`           | All screens — layout, behavior, measurements                                                 |
 | `docs/components.md`        | Component inventory — hand-built components, `bits-ui` primitives                            |
 | `docs/emoji.md`             | Predefined emoji set (50 glyphs) + Rust fuzzy suggestion system (Jaro-Winkler, multilingual) |
 | `docs/coding-guidelines.md` | Rust/TS naming conventions; no single-char identifiers                                       |
 | `TAURI_PILOT.md`            | tauri-pilot E2E workflow + macOS screenshot issue + targeting tips                           |
 
-> If `CLAUDE_DESIGN/*` changes, update `docs/*` files as needed.
+> If the canvas changes, update `docs/*` files as needed.
 
-> `docs` is human-readable high-level reference. Let `CLAUDE_DESIGN` be the UI source of truth and the current Svelte/Tauri implementation be the code source of truth.
+> `docs` is human-readable high-level reference. Let the design canvas be the UI source of truth and the current Svelte/Tauri implementation be the code source of truth.
 
 ---
 

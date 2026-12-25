@@ -1,5 +1,9 @@
 # Design System
 
+## Look and Feel
+
+Minimal, dense, keyboard-driven productivity tool (Linear/shadcn vibe). Clean, restrained, professional — **not** playful. Light + dark mode. Tabular numbers for amounts. Subtle transitions only.
+
 The design follows one principle: **quiet UI, loud data.** The interface is neutral and recedes. Color comes from tag badges and amount values — not from the chrome. Borders are subtle, surfaces are clean, whitespace is generous.
 
 Base theme: **zinc-inspired neutral palette** (slightly cool gray). Extended with budget-specific tokens for inflow, outflow, and status colors.
@@ -92,7 +96,7 @@ Apply globally: `-webkit-font-smoothing: antialiased`.
 | Caption / date | 12px | 400 | — | `text-caption`, muted-foreground |
 | Badge / tag pill | 12px | 500 | — | 18px line-height |
 | Budget card name | 15px | 600 | -0.01em | — |
-| Balance value | 18px | 600 | -0.02em | — |
+| Balance value | 19px | 600 | -0.02em | — |
 | Stat tile value | 17px | 600 | -0.02em | — |
 | Column header ("INFLOW") | 13px | 600 | 0.06em | uppercase |
 | Column total label ("TOTAL") | 12px | 500 | 0.04em | uppercase |
@@ -187,7 +191,7 @@ Theme toggled in Settings, persisted in `localStorage('eq_theme')`, applied via 
 
 ### Budget Notes Markdown
 
-The `.md-body` CSS class (defined in `styles.css`) styles rendered markdown for budget-level notes on the Budget Form. Supports: headings h1–h3, paragraph, lists, inline `code`, **bold**, _italic_, links (`#2563EB` underline), blockquotes (3px left border), `---` dividers. Used by `BudgetNotes.svelte`.
+The `.notes-body` CSS class (scoped in `BudgetNotes.svelte`) styles rendered markdown for budget-level notes on the Budget Form. Supports: headings, paragraph, lists, tables, inline `code` and code blocks, **bold**, _italic_, links (`--primary`, underlined), blockquotes (3px left border), `---` dividers.
 
 ---
 

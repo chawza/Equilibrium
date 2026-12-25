@@ -16,8 +16,8 @@ src-tauri/gen/
 .DS_Store
 Thumbs.db
 
-CLAUDE_DESIGN/uploads
-CLAUDE_DESIGN/screenshots
+# Old local design files, replaced by the design canvas (see CLAUDE.md)
+CLAUDE_DESIGN/
 
 # e2e
 tauri-pilot-failures
