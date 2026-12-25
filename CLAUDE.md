@@ -223,13 +223,15 @@ If you are developing UI, you MUST read the matching page of the canvas first, t
 
 | Canvas page           | Contents                                                                                       |
 | --------------------- | ---------------------------------------------------------------------------------------------- |
-| UI components         | Colors, type, spacing, and every component in light and dark                                   |
+| UI components         | Colors, type, spacing, and components used on more than one page, in light and dark            |
 | Budget index          | Budget list, date filter, right-click menu, duplicate and delete dialogs                       |
 | Budget detail         | Records, record editing, notes, status stepper, tag filter, balance states                     |
 | Stats                 | Filters, tiles, charts, empty state                                                            |
 | Tags                  | Tag list, create form, tag detail                                                              |
 | Settings and import   | Settings, confirmations, CSV import and preview                                                |
 | Guides and shortcuts  | Tour, budget guide, tag filter guide, keyboard shortcuts                                       |
+
+A component used on one page only is shown on that page, under "Components on this page only".
 
 **Reading it (Claude sessions):** use the artifact tools to list the canvas files. `project/canvas.json` lists the artboards by page, `project/<Name>.dc.html` is one artboard, and `project/tokens.css` holds the tokens under the same names as `src/app.css`. The canvas is private to its owner; if you can't open it, say so and work from `docs/` and `src/`.
 
