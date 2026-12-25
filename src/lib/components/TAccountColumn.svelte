@@ -104,6 +104,7 @@
 				record={draftRecord}
 				{type}
 				editing={true}
+				isDraft
 				onstartedit={() => {}}
 				{onstopedit}
 				onsave={(payload) => onsave(draftRecord!.id, payload)}
