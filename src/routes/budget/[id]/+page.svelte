@@ -61,7 +61,7 @@
 		const budget = budgetsStore.current;
 		if (!shouldAutoActivate(budget)) return;
 		budgetsStore
-			.updateMeta(budget.id, budget.name, budget.startDate, budget.endDate, 'active', budget.notes)
+			.updateMeta(budget.id, budget.name, budget.startDate, budget.endDate, 'active')
 			.then(() => toast.info('Budget is now active — its start date has arrived'))
 			.catch((e) => toast.error(`Failed to activate budget: ${e instanceof Error ? e.message : String(e)}`));
 	});

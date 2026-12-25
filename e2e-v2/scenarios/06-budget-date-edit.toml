@@ -1,5 +1,6 @@
 # fixture: 06-budget-date-edit.sql
 # url: /budget/1
+# dbcheck: Save for the trip|SELECT notes FROM budgets WHERE id = 1;
 # Edit budget dates inline; new dates are shown after save.
 
 [scenario]
