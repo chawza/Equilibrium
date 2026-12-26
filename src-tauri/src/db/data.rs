@@ -465,93 +465,98 @@ pub fn import_groups(
 
     // Rolls back when dropped, so any error below undoes the whole import.
     let transaction = conn.unchecked_transaction().map_err(|e| e.to_string())?;
-    let mut budgets_created = 0i32;
-    let mut records_imported = 0i32;
 
-    for group in groups {
-        // Resolve or create the budget.
-        let budget_id: i32 = {
-            let existing: Option<i32> = conn
-                .query_row(
-                    "SELECT id FROM budgets WHERE name = ?1 LIMIT 1",
-                    params![group.budget],
-                    |row| row.get::<_, i64>(0).map(|id| id as i32),
-                )
-                .ok();
-            match existing {
-                Some(id) => id,
-                None => {
-                    let start = group.start_date.as_deref().unwrap_or("2000-01-01");
-                    let end   = group.end_date.as_deref().unwrap_or("2000-12-31");
-                    conn.execute(
-                        "INSERT INTO budgets (name, start_date, end_date) \
-                         VALUES (?1, ?2, ?3)",
-                        params![group.budget, start, end],
+    let result = (|| -> std::result::Result<ImportResult, String> {
+        let mut budgets_created = 0i32;
+        let mut records_imported = 0i32;
+
+        for group in groups {
+            // Resolve or create the budget.
+            let budget_id: i32 = {
+                let existing: Option<i32> = conn
+                    .query_row(
+                        "SELECT id FROM budgets WHERE name = ?1 LIMIT 1",
+                        params![group.budget],
+                        |row| row.get::<_, i64>(0).map(|id| id as i32),
                     )
-                    .map_err(|e| e.to_string())?;
-                    budgets_created += 1;
-                    conn.last_insert_rowid() as i32
+                    .ok();
+                match existing {
+                    Some(id) => id,
+                    None => {
+                        let start = group.start_date.as_deref().unwrap_or("2000-01-01");
+                        let end   = group.end_date.as_deref().unwrap_or("2000-12-31");
+                        conn.execute(
+                            "INSERT INTO budgets (name, start_date, end_date) \
+                             VALUES (?1, ?2, ?3)",
+                            params![group.budget, start, end],
+                        )
+                        .map_err(|e| e.to_string())?;
+                        budgets_created += 1;
+                        conn.last_insert_rowid() as i32
+                    }
                 }
-            }
-        };
+            };
 
-        for record in group.records {
-            // Resolve or create each tag; collect their IDs.
-            let mut tag_ids: Vec<i32> = Vec::new();
-            for tag_name in &record.tags {
-                let tag_id = if let Some(&id) = tag_map.get(tag_name.as_str()) {
-                    id
-                } else {
-                    let color = TAG_COLORS[tag_map.len() % TAG_COLORS.len()];
-                    conn.execute(
-                        "INSERT INTO tags (name, color) VALUES (?1, ?2)",
-                        params![tag_name, color],
-                    )
-                    .map_err(|e| e.to_string())?;
-                    let id = conn.last_insert_rowid() as i32;
-                    tag_map.insert(tag_name.clone(), id);
-                    id
-                };
-                tag_ids.push(tag_id);
-            }
+            for record in group.records {
+                // Resolve or create each tag; collect their IDs.
+                let mut tag_ids: Vec<i32> = Vec::new();
+                for tag_name in &record.tags {
+                    let tag_id = if let Some(&id) = tag_map.get(tag_name.as_str()) {
+                        id
+                    } else {
+                        let color = TAG_COLORS[tag_map.len() % TAG_COLORS.len()];
+                        conn.execute(
+                            "INSERT INTO tags (name, color) VALUES (?1, ?2)",
+                            params![tag_name, color],
+                        )
+                        .map_err(|e| e.to_string())?;
+                        let id = conn.last_insert_rowid() as i32;
+                        tag_map.insert(tag_name.clone(), id);
+                        id
+                    };
+                    tag_ids.push(tag_id);
+                }
 
-            // Determine is_adjustment: true only if budget is active and past end_date.
-            let is_adjustment =
-                crate::db::budgets::is_adjustment_on(conn, budget_id, &today);
+                // Determine is_adjustment: true only if budget is active and past end_date.
+                let is_adjustment =
+                    crate::db::budgets::is_adjustment_on(conn, budget_id, &today);
 
-            // Insert the record.
-            conn.execute(
-                "INSERT INTO records \
-                     (budget_id, type, emoji, label, amount, notes, is_adjustment) \
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
-                params![
-                    budget_id,
-                    record.record_type,
-                    record.emoji,
-                    record.label,
-                    record.amount,
-                    record.notes,
-                    is_adjustment
-                ],
-            )
-            .map_err(|e| e.to_string())?;
-            let record_id = conn.last_insert_rowid() as i32;
-
-            // Attach tags.
-            for tag_id in tag_ids {
+                // Insert the record.
                 conn.execute(
-                    "INSERT INTO record_tags (record_id, tag_id) VALUES (?1, ?2)",
-                    params![record_id, tag_id],
+                    "INSERT INTO records \
+                         (budget_id, type, emoji, label, amount, notes, is_adjustment) \
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                    params![
+                        budget_id,
+                        record.record_type,
+                        record.emoji,
+                        record.label,
+                        record.amount,
+                        record.notes,
+                        is_adjustment
+                    ],
                 )
                 .map_err(|e| e.to_string())?;
-            }
+                let record_id = conn.last_insert_rowid() as i32;
 
-            records_imported += 1;
+                // Attach tags.
+                for tag_id in tag_ids {
+                    conn.execute(
+                        "INSERT INTO record_tags (record_id, tag_id) VALUES (?1, ?2)",
+                        params![record_id, tag_id],
+                    )
+                    .map_err(|e| e.to_string())?;
+                }
+
+                records_imported += 1;
+            }
         }
-    }
+
+        Ok(ImportResult { budgets_created, records_imported })
+    })()?;
 
     transaction.commit().map_err(|e| e.to_string())?;
-    Ok(ImportResult { budgets_created, records_imported })
+    Ok(result)
 }
 
 /// Delete all rows from all four tables in FK-safe order.
@@ -676,19 +681,14 @@ mod tests {
         populate(&conn);
         conn.busy_timeout(std::time::Duration::ZERO).unwrap();
         let other = Connection::open(&db_path).unwrap();
-        let import = || CsvImportGroup {
-            budget: "Imported".to_string(),
-            is_new: true,
-            start_date: None,
-            end_date: None,
-            records: vec![],
-        };
+        let preview =
+            parse_csv_preview(&conn, "budget,type,label,amount\nImported,inflow,Pay,1\n").unwrap();
 
         other.execute_batch("BEGIN IMMEDIATE;").unwrap();
         assert!(reset(&conn).is_err());
         assert!(budgets::set_record_tags(&conn, 1, &[1]).is_err());
         assert!(budgets::duplicate_budget(&conn, 1, "Copy", "2026-02-01", "2026-02-28").is_err());
-        assert!(import_groups(&conn, vec![import()]).is_err());
+        assert!(import_groups(&conn, preview.groups).is_err());
         assert!(conn.is_autocommit(), "no transaction may stay open");
         other.execute_batch("ROLLBACK;").unwrap();
 
