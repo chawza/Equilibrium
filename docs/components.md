@@ -17,7 +17,7 @@ All live in `src/lib/components/`.
 | `TagBadge.svelte` | Pill badge that resolves fill/text/dot colors from `TAG_COLORS` lookup by color key. Optional dot, optional remove button. |
 | `EmojiGrid.svelte` | Emoji picker popover — a "Suggested" single button (auto-suggested from label text) + 6-column grid of all predefined emojis (set defined in `src/lib/constants/emoji.ts`). Selected state: ring + accent bg. |
 | `StatusStepper.svelte` | Popover (280px) with visual horizontal stepper — dots connected by lines, clickable stage list, footer note. |
-| `RecordRow.svelte` | Two-mode component: view (compact row) and edit (inline expanded). Enter = save, Escape = cancel. |
+| `RecordRow.svelte` | Two-mode component: view (compact row) and edit (inline expanded). Enter = save, Escape = cancel. An invalid or rejected save keeps the row open with the reason. |
 | `TagEditor.svelte` | Inline multi-tag attach/detach within record edit mode. Supports creating and attaching a new tag in one step. |
 | `TAccountColumn.svelte` | One side of the budget T-account (inflow or outflow). Renders column header, record rows, dashed add-placeholder, and column total. |
 | `BudgetTagFilterBar.svelte` | Line above the T-account while a tag filter is active: "X of Y records", one removable tag per filter, and "Clear filter". |
@@ -28,7 +28,7 @@ All live in `src/lib/components/`.
 | `ThemeSwitch.svelte` | Toggle switch for dark/light theme — reads/writes `localStorage('eq_theme')` via the theme store. |
 | `KeyboardShortcutDialog.svelte` | Modal listing all keyboard shortcuts available in the app. |
 | `TagSplitBar.svelte` | Dual-color horizontal bar used in Stats "Breakdown by Tag". Renders an outflow segment + inflow segment proportionally within a single bar track. Total bar width is relative to `max` prop. Hover a segment → tooltip (label + amount). 1.5px inset divider between segments. When only one type is in the filtered set, naturally collapses to a single-color bar. |
-| `BudgetNotes.svelte` | Collapsible markdown notes field on the Budget Form. Three idle states: empty (faint "Add a note" button), collapsed (one-line text summary + chevron), expanded (rendered markdown + edit/collapse affordances). Edit mode: left rail border, auto-resizing textarea + Save button; Save commits, Esc discards. Supports headings, lists, bold, italic, code, blockquote, links, and `---` dividers. |
+| `BudgetNotes.svelte` | Collapsible markdown notes field on the Budget Form. Three idle states: empty (faint "Add a note" button), collapsed (one-line text summary + chevron), expanded (rendered markdown + edit/collapse affordances). Edit mode: left rail border, auto-resizing textarea + Save button; Save and Esc both save; a rejected note stays open with the reason. Supports headings, lists, bold, italic, code, blockquote, links, and `---` dividers. |
 | `Pager.svelte` | Range caption ("1–6 of 21 budgets") + previous/next buttons around "Page 1 of 4". Used below the budget list. |
 | `DuplicateBudgetModal.svelte` | Centered modal for duplicating a budget — editable name (defaults to "{name} (copy)"), start/end date inputs, validation. Triggered from the dashboard context menu. |
 | `DeleteBudgetModal.svelte` | Centered modal for deleting a budget — names the budget, destructive confirm. Triggered from the dashboard context menu. |
@@ -58,7 +58,9 @@ Some UI patterns are rendered inline in their route rather than as standalone co
 - Ring border on the edit container: `1px solid hsl(var(--ring))` + `box-shadow: 0 0 0 2px hsl(var(--ring) / 0.08)`
 - Row 1: emoji picker trigger (32×32) + label input (flex 1) + amount input (140px, "Rp" prefix, right-aligned, digits only)
 - Row 2: notes input (full width)
-- Row 3: TagEditor + cancel/save actions
+- Row 3: TagEditor + cancel/save actions. Tag changes are saved with the row; Cancel drops them
+- An invalid field gets a destructive border, and the reason shows above row 3 (12px, destructive)
+- Opening another record or leaving the page saves the open row first (`src/lib/utils/open-edits.ts`)
 - Label input triggers emoji auto-suggest on keystroke (calls `auto_suggest_emoji` via IPC)
 - A new record takes the suggested icon unless one is picked. A saved record keeps its icon, even when renamed, until another is picked
 

@@ -170,14 +170,21 @@ class BudgetsStore {
 	}
 
 	/** Save only the notes field for the currently open budget, without requiring the caller
-	 *  to re-supply name/dates/status. */
+	 *  to re-supply name/dates/status. Throws when the note is rejected. */
 	async saveNotes(notes: string): Promise<void> {
-		const c = this.current;
-		if (!c) return;
+		const budget = this.current;
+		if (!budget) return;
 		const detail = asBudget(
-			unwrap(await commands.updateBudget(c.id, c.name, c.startDate, c.endDate, c.status, notes || null))
+			unwrap(
+				await commands.updateBudget(
+					budget.id, budget.name, budget.startDate, budget.endDate, budget.status, notes || null
+				)
+			)
 		);
-		this.current = { ...detail, records: c.records };
+		// Keep the records as they are now: one may have been saved in the meantime.
+		if (this.current?.id === budget.id) {
+			this.current = { ...detail, records: this.current.records };
+		}
 	}
 
 	// ── Record mutations ────────────────────────────────────────────────────────

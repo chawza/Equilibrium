@@ -1,0 +1,93 @@
+# fixture: 36-unsaved-edits.sql
+# url: /budget/1
+# dbcheck: First note|SELECT notes FROM budgets WHERE id = 1
+# A note over the limit stays open with the reason; Esc and leaving the page save.
+
+[scenario]
+name = "36a note edits are not lost"
+fail_fast = true
+
+[[step]]
+name = "open the note editor"
+action = "eval"
+script = '''
+var button = function (text) {
+  var found = [...document.querySelectorAll('button')].find(function (el) { return el.textContent.trim() === text; });
+  if (!found) throw new Error('button not found: ' + text);
+  return found;
+};
+button('Add a note').click();
+'ok'
+'''
+
+[[step]]
+name = "editor open"
+action = "wait"
+selector = 'textarea'
+timeout_ms = 5000
+
+[[step]]
+name = "type a note over the limit"
+action = "eval"
+script = '''
+var set = function (el, value) {
+  var proto = el.tagName === 'TEXTAREA' ? HTMLTextAreaElement : HTMLInputElement;
+  Object.getOwnPropertyDescriptor(proto.prototype, 'value').set.call(el, value);
+  el.dispatchEvent(new Event('input', { bubbles: true }));
+};
+set(document.querySelector('textarea'), '🛒'.repeat(2001));
+'ok'
+'''
+
+[[step]]
+name = "save it"
+action = "eval"
+script = '''
+var button = function (text) {
+  var found = [...document.querySelectorAll('button')].find(function (el) { return el.textContent.trim() === text; });
+  if (!found) throw new Error('button not found: ' + text);
+  return found;
+};
+button('Save').dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+'ok'
+'''
+
+[[step]]
+name = "reason shown"
+action = "wait"
+selector = '[role="alert"]'
+timeout_ms = 5000
+
+[[step]]
+name = "text is still in the editor"
+action = "eval"
+script = '''
+if ([...document.querySelector('textarea').value].length !== 2001) throw new Error('note text lost');
+'ok'
+'''
+
+[[step]]
+name = "shorten it and leave with the sidebar"
+action = "eval"
+script = '''
+var set = function (el, value) {
+  var proto = el.tagName === 'TEXTAREA' ? HTMLTextAreaElement : HTMLInputElement;
+  Object.getOwnPropertyDescriptor(proto.prototype, 'value').set.call(el, value);
+  el.dispatchEvent(new Event('input', { bubbles: true }));
+};
+set(document.querySelector('textarea'), 'First note');
+document.querySelector('[aria-label="Tags"]').click();
+'ok'
+'''
+
+[[step]]
+name = "tags page open"
+action = "wait"
+selector = 'main input[placeholder^="Search tags"]'
+timeout_ms = 5000
+
+[[step]]
+name = "back to budgets"
+action = "click"
+target = '[aria-label="Budgets"]'
+

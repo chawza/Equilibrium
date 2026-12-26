@@ -9,6 +9,7 @@
 		label: string;
 		amount: number;
 		notes: string | null;
+		tagIds: number[];
 	}
 
 	interface Props {
@@ -19,9 +20,8 @@
 		draftRecord?: BudgetRec | null;
 		onstartedit: (id: number) => void;
 		onstopedit: () => void;
-		onsave: (id: number, payload: SavePayload) => void;
+		onsave: (id: number, payload: SavePayload) => Promise<void>;
 		ondelete: (id: number) => void;
-		onsettags: (id: number, tagIds: number[]) => void;
 		onadd: () => void;
 		/** Tag ids currently used as the budget's tag filter (empty = no filter). */
 		activeTagIds?: number[];
@@ -33,7 +33,7 @@
 	}
 
 	let {
-		type, records, total, editingId, draftRecord = null, onstartedit, onstopedit, onsave, ondelete, onsettags, onadd,
+		type, records, total, editingId, draftRecord = null, onstartedit, onstopedit, onsave, ondelete, onadd,
 		activeTagIds = [], ontoggletag, fullTotal = total, filterTagNames = []
 	}: Props = $props();
 
@@ -96,7 +96,6 @@
 				{onstopedit}
 				onsave={(payload) => onsave(record.id, payload)}
 				ondelete={() => ondelete(record.id)}
-				onsettags={(tagIds) => onsettags(record.id, tagIds)}
 			/>
 		{/each}
 		{#if draftRecord}
@@ -109,7 +108,6 @@
 				{onstopedit}
 				onsave={(payload) => onsave(draftRecord!.id, payload)}
 				ondelete={onstopedit}
-				onsettags={(tagIds) => onsettags(draftRecord!.id, tagIds)}
 			/>
 		{/if}
 		{#if filtering && records.length === 0 && !draftRecord}

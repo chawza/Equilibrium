@@ -16,7 +16,7 @@ pub fn validate_budget_name(name: &str) -> Result<(), String> {
     if trimmed.is_empty() {
         return Err("Budget name cannot be empty".to_string());
     }
-    if trimmed.len() > MAX_NAME_LEN {
+    if trimmed.chars().count() > MAX_NAME_LEN {
         return Err(format!(
             "Budget name must be {} characters or fewer",
             MAX_NAME_LEN
@@ -78,7 +78,7 @@ pub fn validate_record_label(label: &str) -> Result<(), String> {
     if trimmed.is_empty() {
         return Err("Record label cannot be empty".to_string());
     }
-    if trimmed.len() > MAX_LABEL_LEN {
+    if trimmed.chars().count() > MAX_LABEL_LEN {
         return Err(format!(
             "Record label must be {} characters or fewer",
             MAX_LABEL_LEN
@@ -91,7 +91,7 @@ pub fn validate_emoji(emoji: &str) -> Result<(), String> {
     if emoji.trim().is_empty() {
         return Err("Emoji cannot be empty".to_string());
     }
-    if emoji.len() > MAX_EMOJI_LEN {
+    if emoji.chars().count() > MAX_EMOJI_LEN {
         return Err(format!(
             "Emoji must be {} characters or fewer",
             MAX_EMOJI_LEN
@@ -115,7 +115,7 @@ pub fn validate_amount(amount: i32) -> Result<(), String> {
 
 pub fn validate_notes(notes: Option<&str>) -> Result<(), String> {
     if let Some(n) = notes {
-        if n.len() > MAX_NOTES_LEN {
+        if n.chars().count() > MAX_NOTES_LEN {
             return Err(format!(
                 "Notes must be {} characters or fewer",
                 MAX_NOTES_LEN
@@ -130,7 +130,7 @@ pub fn validate_tag_name(name: &str) -> Result<(), String> {
     if trimmed.is_empty() {
         return Err("Tag name cannot be empty".to_string());
     }
-    if trimmed.len() > MAX_TAG_NAME_LEN {
+    if trimmed.chars().count() > MAX_TAG_NAME_LEN {
         return Err(format!(
             "Tag name must be {} characters or fewer",
             MAX_TAG_NAME_LEN
@@ -159,6 +159,12 @@ mod tests {
         for status in ["plan", "active", "closed"] {
             assert!(validate_budget_status(status).is_ok(), "{status} should be valid");
         }
+    }
+
+    #[test]
+    fn note_limit_counts_characters_not_bytes() {
+        assert!(validate_notes(Some(&"🛒".repeat(MAX_NOTES_LEN))).is_ok());
+        assert!(validate_notes(Some(&"🛒".repeat(MAX_NOTES_LEN + 1))).is_err());
     }
 
     #[test]
