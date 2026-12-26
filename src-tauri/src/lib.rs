@@ -88,7 +88,7 @@ pub fn run() {
 
             // If a restore was staged before the last restart, swap the file in
             // now while nothing has the live DB open yet.
-            db::apply_pending_restore(&db_path);
+            db::backup::apply_pending_restore(&db_path);
 
             // Open / create the SQLite database and run schema migrations
             let conn = db::init(&db_path).expect("failed to initialise database");

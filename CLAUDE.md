@@ -109,6 +109,7 @@ src-tauri/src/
 │   ├── mod.rs          # DbState(Mutex<Connection>), init, apply_schema → run_migrations
 │   ├── schema.rs       # SCHEMA const (CREATE TABLE IF NOT EXISTS)
 │   ├── migrations.rs   # versioned migration runner + ordered MIGRATIONS list
+│   ├── backup.rs       # backup and restore of the whole DB file
 │   └── tags.rs  budgets.rs  data.rs
 └── emoji/              # Jaro-Winkler fuzzy suggestion (trait-object backend)
     └── mod.rs  catalog.rs  strsim_backend.rs  dictionaries/{en,id}.rs
@@ -127,7 +128,7 @@ src-tauri/src/
 4. If it adds a table, use `CREATE TABLE IF NOT EXISTS`.
 5. Also add the column/table to `db/schema.rs`'s `SCHEMA` const so fresh installs get it from `m1_base_schema` and the new migration records as a no-op.
 
-**Restore flow:** `apply_pending_restore` in `db/mod.rs` swaps a staged DB file in via sentinel files, runs at startup before the main connection opens.
+**Restore flow:** `apply_pending_restore` in `db/backup.rs` swaps a staged DB file in via sentinel files named after the live DB, runs at startup before the main connection opens. The replaced DB is kept as `before-restore-<date>-<time>.db`.
 
 **Tests:** `#[cfg(test)]` units in `db/*.rs` + `emoji/strsim_backend.rs` use `db::test_conn()` (in-memory). Integration tests: `src-tauri/tests/lifecycle.rs`.
 

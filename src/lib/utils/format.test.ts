@@ -8,6 +8,7 @@ import {
 	parseAmount,
 	groupDigits,
 	formatDate,
+	backupFileName,
 } from './format';
 
 // ── formatCurrency ────────────────────────────────────────────────────────────
@@ -237,5 +238,11 @@ describe('formatDate per-format', () => {
 		expect(formatDate('', 'iso')).toBe('');
 		expect(formatDate('not-a-date', 'long')).toBe('');
 		expect(formatDate('2026-13-01', 'dayfirst')).toBe(''); // month out of range
+	});
+});
+
+describe('backupFileName', () => {
+	it('puts the local date and time in the name', () => {
+		expect(backupFileName(new Date(2026, 2, 5, 9, 7))).toBe('equilibrium-2026-03-05-0907.db');
 	});
 });
