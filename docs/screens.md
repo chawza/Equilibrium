@@ -229,7 +229,7 @@ Changes must propagate immediately across all budgets and records.
 - Date format row: Calendar icon + segmented control (Jun 1 / ISO / Long / D M), example on hover
 
 **Data** (one card, rows with dividers)
-- Export to CSV (Download icon + outline button) → exports all records as a spreadsheet
+- Export to CSV (Download icon + outline button) → exports all budgets and records as a spreadsheet, with budget notes and statuses
 - Import from CSV (Upload icon + outline button) → navigates to `/import`; a "template" button beside it downloads a starter CSV
 - Backup database (Database icon + outline button) → saves a full SQLite snapshot
 - Restore database (Upload icon + outline button) → replaces all current data with a backup file; confirmation: inline "Replaces all data and restarts. Sure? [Cancel] [Restore]", then a full-window "Restoring database…" overlay
@@ -268,14 +268,14 @@ Accessed from Settings → "Import from CSV". Sidebar shows `settings` as active
 - Click opens the native file picker
 
 **Template** (the "template" button is in Settings, beside Import):
-- Downloads a starter CSV with headers: `budget, budget_start, budget_end, type, emoji, label, amount, tags, notes` (9 cols — no `is_adjustment`; see `docs/data-model.md` CSV section)
+- Downloads a starter CSV with headers: `budget, budget_start, budget_end, type, emoji, label, amount, tags, notes` (9 cols, fewer than a full export; see `docs/data-model.md` CSV section)
 
 **Preview section** (shown after file is loaded):
 - Rows that can't be read are listed in a red "N rows skipped" box above the preview
 - Heading "Preview" + caption: `{filename} · N records across M budgets · K declined`
 - "Clear" ghost button to reset
 - Records grouped by budget — one `EqCard` per budget group:
-  - **Group header** (`padding: 12px 16px`, bottom border): grid icon + budget name + badge ("New budget" in primary color or "Add to existing" in default) + date range caption (for new budgets) + "N of M kept" caption right-aligned
+  - **Group header** (`padding: 12px 16px`, bottom border): grid icon + budget name + badge ("New budget" in primary color or "Add to existing" in default) + date range caption (for new budgets) + "N of M kept" caption right-aligned ("No records" for a budget without any)
   - **Each record row** (`padding: 9px 16px`, dividers between rows):
     - Emoji (16px, fades to 0.4 when declined)
     - Label (13px/500, line-through + muted when declined)
@@ -287,4 +287,4 @@ Accessed from Settings → "Import from CSV". Sidebar shows `settings` as active
 
 **Footer actions** (right-aligned):
 - "Cancel" outline button → back to settings
-- "Import N records" primary button — disabled when accepted count = 0
+- "Import N records" primary button — disabled when there is nothing to import. Reads "Import N budgets" when the file only has budgets without records

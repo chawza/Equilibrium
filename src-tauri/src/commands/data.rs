@@ -56,28 +56,24 @@ pub fn get_db_path(app: tauri::AppHandle) -> CmdResult<String> {
     db_path(&app).map(|p| p.to_string_lossy().into_owned())
 }
 
-/// Dump all records to a CSV file at `path`.
+/// Dump all budgets and records to a CSV file at `path`.
 ///
-/// Columns: budget, budget_start, budget_end, type, emoji, label, amount, tags (semicolon-joined),
-/// notes, is_adjustment.  The column order matches the import template so exports round-trip
-/// cleanly through the Import from CSV flow.
+/// Columns: the nine of the import template, then is_adjustment, budget_status,
+/// budget_notes and budget_id (see `db::data::CsvRecordRow`). The file imports back
+/// through the Import from CSV flow. Tag colors are not included.
 #[tauri::command]
 #[specta::specta]
 pub fn export_csv(state: State<'_, DbState>, path: String) -> CmdResult<()> {
     let conn = state.0.lock().map_err(|e| e.to_string())?;
     let rows = db::data::dump_csv_rows(&conn).map_err(|e| e.to_string())?;
-    let mut wtr = csv::Writer::from_writer(vec![]);
-    for row in &rows {
-        wtr.serialize(row).map_err(|e| e.to_string())?;
-    }
-    let bytes = wtr.into_inner().map_err(|e| e.to_string())?;
+    let bytes = db::data::csv_bytes(&rows)?;
     std::fs::write(&path, bytes).map_err(|e| e.to_string())
 }
 
 /// Write the CSV import template (header + two example rows) to `path`.
 ///
 /// Column order: budget, budget_start, budget_end, type, emoji, label, amount, tags, notes.
-/// (is_adjustment is omitted from the template — it's not needed for import.)
+/// (The export's other columns are left out — they're optional for import.)
 #[tauri::command]
 #[specta::specta]
 pub fn export_csv_template(path: String) -> CmdResult<()> {

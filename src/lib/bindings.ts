@@ -32,18 +32,18 @@ export const commands = {
 	getDbPath: () => typedError<string, string>(__TAURI_INVOKE("get_db_path")),
 	getRuntimeInfo: () => typedError<RuntimeInfo, string>(__TAURI_INVOKE("get_runtime_info")),
 	/**
-	 *  Dump all records to a CSV file at `path`.
+	 *  Dump all budgets and records to a CSV file at `path`.
 	 * 
-	 *  Columns: budget, budget_start, budget_end, type, emoji, label, amount, tags (semicolon-joined),
-	 *  notes, is_adjustment.  The column order matches the import template so exports round-trip
-	 *  cleanly through the Import from CSV flow.
+	 *  Columns: the nine of the import template, then is_adjustment, budget_status,
+	 *  budget_notes and budget_id (see `db::data::CsvRecordRow`). The file imports back
+	 *  through the Import from CSV flow. Tag colors are not included.
 	 */
 	exportCsv: (path: string) => typedError<null, string>(__TAURI_INVOKE("export_csv", { path })),
 	/**
 	 *  Write the CSV import template (header + two example rows) to `path`.
 	 * 
 	 *  Column order: budget, budget_start, budget_end, type, emoji, label, amount, tags, notes.
-	 *  (is_adjustment is omitted from the template — it's not needed for import.)
+	 *  (The export's other columns are left out — they're optional for import.)
 	 */
 	exportCsvTemplate: (path: string) => typedError<null, string>(__TAURI_INVOKE("export_csv_template", { path })),
 	/**
@@ -153,14 +153,19 @@ export type BudgetTag = {
 
 /**
  *  A group of import records destined for one budget.
- *  `is_new` is true when no existing budget has this exact name.
- *  `start_date`/`end_date` are only used (and required) when `is_new` is true.
+ * 
+ *  `is_new` is true when no existing budget matches; otherwise `existing_budget_id` is
+ *  the budget the records are added to. Dates, status and notes are only used for a new
+ *  budget: an existing one keeps its own.
  */
 export type CsvImportGroup = {
 	budget: string,
 	isNew: boolean,
+	existingBudgetId: number | null,
 	startDate: string | null,
 	endDate: string | null,
+	status: string | null,
+	notes: string | null,
 	records: CsvImportRecord[],
 };
 
@@ -181,6 +186,8 @@ export type CsvImportRecord = {
 	amount: number,
 	tags: string[],
 	notes: string | null,
+	/**  As exported. False when the file has no such column. */
+	isAdjustment: boolean,
 };
 
 /**  Returned by `import_groups` — summary of what was created. */

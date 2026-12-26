@@ -28,4 +28,10 @@ describe('applyPreviewChoices', () => {
 
 		expect(accepted.map((group) => group.budget)).toEqual(['March 2027']);
 	});
+
+	it('keeps a budget that has no records in the file', () => {
+		const accepted = applyPreviewChoices([...groups, { budget: 'May 2027', records: [] }], {}, {});
+
+		expect(accepted.map((group) => group.budget)).toEqual(['March 2027', 'April 2027', 'May 2027']);
+	});
 });

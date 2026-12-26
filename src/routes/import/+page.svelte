@@ -28,12 +28,16 @@
 		amount: number;
 		tags: string[];
 		notes: string | null;
+		isAdjustment: boolean;
 	};
 	type CsvImportGroup = {
 		budget: string;
 		isNew: boolean;
+		existingBudgetId: number | null;
 		startDate: string | null;
 		endDate: string | null;
+		status: string | null;
+		notes: string | null;
 		records: CsvImportRecord[];
 	};
 	type CsvImportPreview = {
@@ -73,6 +77,11 @@
 		preview ? preview.groups.reduce((n, g) => n + g.records.length, 0) : 0
 	);
 	let acceptedCount = $derived(totalRecords - Object.keys(declined).length);
+	// New budgets that have no records in the file. They are imported as they are.
+	let emptyBudgetCount = $derived(
+		preview ? preview.groups.filter((g) => g.isNew && g.records.length === 0).length : 0
+	);
+	let nothingToImport = $derived(acceptedCount === 0 && emptyBudgetCount === 0);
 
 	// ── actions ────────────────────────────────────────────────────────────────
 
@@ -120,7 +129,7 @@
 	}
 
 	async function confirmImport() {
-		if (!preview || acceptedCount === 0) return;
+		if (!preview || nothingToImport) return;
 		try {
 			importing = true;
 			// Build the payload: only accepted records, with effective types applied.
@@ -319,7 +328,7 @@
 							style="
 								display: flex; align-items: center; gap: 8px;
 								padding: 10px 16px;
-								border-bottom: 1px solid hsl(var(--border));
+								border-bottom: {group.records.length === 0 ? 'none' : '1px solid hsl(var(--border))'};
 								background: hsl(var(--muted) / 0.25);
 							"
 						>
@@ -357,7 +366,7 @@
 							{/if}
 
 							<span class="text-caption" style="margin-left: auto;">
-								{acceptedHere} of {group.records.length} kept
+								{group.records.length === 0 ? 'No records' : `${acceptedHere} of ${group.records.length} kept`}
 							</span>
 						</div>
 
@@ -554,19 +563,21 @@
 				</button>
 				<button
 					onclick={confirmImport}
-					disabled={acceptedCount === 0 || importing}
+					disabled={nothingToImport || importing}
 					style="
 						font-size: 13px; font-weight: 500; padding: 7px 16px;
 						border-radius: var(--radius);
 						border: none;
 						background: hsl(var(--primary));
 						color: hsl(var(--primary-foreground));
-						cursor: {acceptedCount === 0 || importing ? 'not-allowed' : 'pointer'};
-						opacity: {acceptedCount === 0 || importing ? 0.5 : 1};
+						cursor: {nothingToImport || importing ? 'not-allowed' : 'pointer'};
+						opacity: {nothingToImport || importing ? 0.5 : 1};
 					"
 				>
 					{#if importing}
 						Importing…
+					{:else if acceptedCount === 0 && emptyBudgetCount > 0}
+						Import {emptyBudgetCount} {emptyBudgetCount === 1 ? 'budget' : 'budgets'}
 					{:else}
 						Import {acceptedCount} {acceptedCount === 1 ? 'record' : 'records'}
 					{/if}
