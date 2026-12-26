@@ -138,10 +138,10 @@ pub fn dump(conn: &Connection) -> Result<DataSnapshot> {
 
 // ── CSV export types & helpers ─────────────────────────────────────────────────
 
-/// One row in the flattened CSV export — one row per record across all budgets.
+/// One row in the flattened CSV export: one per record, plus one for each budget
+/// without records (`type`, `label` and `amount` are empty there).
 ///
-/// Column order matches the import template so exports round-trip cleanly through import.
-/// Headers: budget, budget_start, budget_end, type, emoji, label, amount, tags, notes, is_adjustment
+/// The first nine columns match the import template. New columns go at the end.
 #[derive(Debug, Serialize)]
 pub struct CsvRecordRow {
     pub budget: String,
@@ -151,53 +151,105 @@ pub struct CsvRecordRow {
     pub record_type: String,  // "inflow" | "outflow"
     pub emoji: String,
     pub label: String,
-    pub amount: i32,
-    pub tags: String,         // tag names joined with ";", or "" if none
+    pub amount: Option<i32>,
+    pub tags: String,         // tag names joined with ";" (see `join_tags`), or "" if none
     pub notes: String,        // empty string when NULL
-    pub is_adjustment: bool,  // exported for reference; ignored on import
+    pub is_adjustment: bool,
+    pub budget_status: String,
+    pub budget_notes: String, // only on the budget's first row, to keep the sheet readable
+    pub budget_id: i32,       // keeps budgets with the same name apart
 }
 
-/// Build the flat CSV rows — one per record, with budget name/dates and semicolon-joined tags.
-///
-/// Records are ordered by budget then by record creation order.
+/// Join tag names with ";". A ";" or "\" inside a name is written as "\;" or "\\".
+fn join_tags(names: &[String]) -> String {
+    let escaped: Vec<String> = names
+        .iter()
+        .map(|name| name.replace('\\', "\\\\").replace(';', "\\;"))
+        .collect();
+    escaped.join(";")
+}
+
+/// Undo `join_tags`: trims names, drops empty ones and repeats. A "\" before any
+/// other character is kept, so files from before the escaping read the same.
+fn split_tags(cell: &str) -> Vec<String> {
+    let mut names = vec![String::new()];
+    let mut characters = cell.chars().peekable();
+    while let Some(character) = characters.next() {
+        let next_escaped = match characters.peek() {
+            Some(&next) if character == '\\' && (next == ';' || next == '\\') => Some(next),
+            _ => None,
+        };
+        if let Some(escaped) = next_escaped {
+            names.last_mut().unwrap().push(escaped);
+            characters.next();
+        } else if character == ';' {
+            names.push(String::new());
+        } else {
+            names.last_mut().unwrap().push(character);
+        }
+    }
+    let mut seen = std::collections::HashSet::new();
+    names
+        .into_iter()
+        .map(|name| name.trim().to_string())
+        .filter(|name| !name.is_empty() && seen.insert(name.clone()))
+        .collect()
+}
+
+/// Build the flat CSV rows, ordered by budget and then by record creation order.
 pub fn dump_csv_rows(conn: &Connection) -> Result<Vec<CsvRecordRow>> {
-    let sql = "
-        SELECT
-            b.name,
-            b.start_date,
-            b.end_date,
-            r.type,
-            r.emoji,
-            r.label,
-            r.amount,
-            COALESCE(GROUP_CONCAT(t.name, ';'), '') AS tags,
-            COALESCE(r.notes, '') AS notes,
-            r.is_adjustment
-        FROM records r
-        JOIN budgets b ON r.budget_id = b.id
-        LEFT JOIN record_tags rt ON r.id = rt.record_id
-        LEFT JOIN tags t ON rt.tag_id = t.id
-        GROUP BY r.id
-        ORDER BY b.id, r.id
-    ";
-    let mut stmt = conn.prepare(sql)?;
-    let rows = stmt
-        .query_map([], |row| {
-            Ok(CsvRecordRow {
-                budget:        row.get(0)?,
-                budget_start:  row.get(1)?,
-                budget_end:    row.get(2)?,
-                record_type:   row.get(3)?,
-                emoji:         row.get(4)?,
-                label:         row.get(5)?,
-                amount:        row.get::<_, i64>(6)? as i32,
-                tags:          row.get(7)?,
-                notes:         row.get(8)?,
-                is_adjustment: row.get::<_, bool>(9)?,
-            })
-        })?
-        .collect::<Result<Vec<_>>>()?;
-    Ok(rows)
+    let mut tags_by_record: std::collections::HashMap<i32, Vec<String>> =
+        std::collections::HashMap::new();
+    let mut tags_stmt = conn.prepare(
+        "SELECT rt.record_id, t.name FROM record_tags rt JOIN tags t ON rt.tag_id = t.id \
+         ORDER BY t.id",
+    )?;
+    let tag_rows = tags_stmt.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?;
+    for tag_row in tag_rows {
+        let (record_id, name): (i32, String) = tag_row?;
+        tags_by_record.entry(record_id).or_default().push(name);
+    }
+
+    let mut stmt = conn.prepare(
+        "SELECT b.id, b.name, b.start_date, b.end_date, b.status, COALESCE(b.notes, ''), \
+                r.id, COALESCE(r.type, ''), COALESCE(r.emoji, ''), COALESCE(r.label, ''), \
+                r.amount, COALESCE(r.notes, ''), COALESCE(r.is_adjustment, 0) \
+         FROM budgets b \
+         LEFT JOIN records r ON r.budget_id = b.id \
+         ORDER BY b.id, r.id",
+    )?;
+    let mut previous_budget: Option<i32> = None;
+    let rows = stmt.query_map([], |row| {
+        let budget_id: i32 = row.get(0)?;
+        let is_first_row = previous_budget.replace(budget_id) != Some(budget_id);
+        let record_id: Option<i32> = row.get(6)?;
+        let tags = record_id.and_then(|id| tags_by_record.get(&id));
+        Ok(CsvRecordRow {
+            budget: row.get(1)?,
+            budget_start: row.get(2)?,
+            budget_end: row.get(3)?,
+            record_type: row.get(7)?,
+            emoji: row.get(8)?,
+            label: row.get(9)?,
+            amount: row.get(10)?,
+            tags: tags.map(|names| join_tags(names)).unwrap_or_default(),
+            notes: row.get(11)?,
+            is_adjustment: row.get(12)?,
+            budget_status: row.get(4)?,
+            budget_notes: if is_first_row { row.get(5)? } else { String::new() },
+            budget_id,
+        })
+    })?;
+    rows.collect()
+}
+
+/// Write the rows as CSV text, headers first.
+pub fn csv_bytes(rows: &[CsvRecordRow]) -> std::result::Result<Vec<u8>, String> {
+    let mut writer = csv::Writer::from_writer(vec![]);
+    for row in rows {
+        writer.serialize(row).map_err(|e| e.to_string())?;
+    }
+    writer.into_inner().map_err(|e| e.to_string())
 }
 
 // ── CSV import types ──────────────────────────────────────────────────────────
@@ -213,18 +265,25 @@ pub struct CsvImportRecord {
     pub amount: i32,
     pub tags: Vec<String>,    // already split on ";"
     pub notes: Option<String>,
+    /// As exported. False when the file has no such column.
+    pub is_adjustment: bool,
 }
 
 /// A group of import records destined for one budget.
-/// `is_new` is true when no existing budget has this exact name.
-/// `start_date`/`end_date` are only used (and required) when `is_new` is true.
+///
+/// `is_new` is true when no existing budget matches; otherwise `existing_budget_id` is
+/// the budget the records are added to. Dates, status and notes are only used for a new
+/// budget: an existing one keeps its own.
 #[derive(Debug, Clone, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct CsvImportGroup {
     pub budget: String,
     pub is_new: bool,
+    pub existing_budget_id: Option<i32>,
     pub start_date: Option<String>,
     pub end_date: Option<String>,
+    pub status: Option<String>,
+    pub notes: Option<String>,
     pub records: Vec<CsvImportRecord>,
 }
 
@@ -250,18 +309,16 @@ pub struct ImportResult {
 /// Parse a CSV string (already read from disk) into a preview grouped by budget.
 ///
 /// Validates `type` and `amount` per row; skipped rows are reported in `preview.errors`.
-/// Checks the DB to determine which budget names are new vs existing.
+/// Checks the DB to determine which budgets are new vs existing.
+///
+/// Files without the columns `is_adjustment`, `budget_status`, `budget_notes` and
+/// `budget_id` (the template, and exports from older versions) are read as before.
 pub fn parse_csv_preview(
     conn: &Connection,
     csv_text: &str,
 ) -> std::result::Result<CsvImportPreview, String> {
     let mut errors: Vec<String> = Vec::new();
-    // Preserve insertion order: Vec<name> + HashMap<name, (start, end, records)>.
-    let mut order: Vec<String> = Vec::new();
-    let mut groups_data: std::collections::HashMap<
-        String,
-        (Option<String>, Option<String>, Vec<CsvImportRecord>),
-    > = std::collections::HashMap::new();
+    let mut parsed_budgets: Vec<ParsedBudget> = Vec::new(); // in file order
 
     let mut rdr = csv::ReaderBuilder::new()
         .flexible(true) // tolerate rows with extra or missing trailing columns
@@ -285,8 +342,12 @@ pub fn parse_csv_preview(
     let amount_col      = find_col("amount");
     let tags_col        = find_col("tags");
     let notes_col       = find_col("notes");
+    let is_adjustment_col = find_col("is_adjustment");
+    let budget_status_col = find_col("budget_status");
+    let budget_notes_col  = find_col("budget_notes");
+    let budget_id_col     = find_col("budget_id");
 
-    // All of these are required; is_adjustment is ignored if present.
+    // All of these are required.
     for (name, col) in [
         ("budget", budget_col),
         ("type", type_col),
@@ -305,18 +366,6 @@ pub fn parse_csv_preview(
     let type_col   = type_col.unwrap();
     let label_col  = label_col.unwrap();
     let amount_col = amount_col.unwrap();
-
-    // Snapshot existing budget names for new/existing classification.
-    // (stmt must be a named binding so its lifetime covers the collect call.)
-    let mut budget_names_stmt = conn
-        .prepare("SELECT name FROM budgets")
-        .map_err(|e| e.to_string())?;
-    let existing_budgets: std::collections::HashSet<String> = budget_names_stmt
-        .query_map([], |row| row.get::<_, String>(0))
-        .map_err(|e| e.to_string())?
-        .filter_map(|r| r.ok())
-        .collect();
-    drop(budget_names_stmt);
 
     for (row_idx, result) in rdr.records().enumerate() {
         let row_label = format!("Row {}", row_idx + 2); // +1 header + 1-indexed
@@ -338,7 +387,37 @@ pub fn parse_csv_preview(
             continue;
         }
 
+        let budget_start = budget_start_col.map(|c| get(c)).filter(|s| !s.is_empty());
+        let budget_end = budget_end_col.map(|c| get(c)).filter(|s| !s.is_empty());
+        let file_id = budget_id_col.map(|c| get(c)).filter(|s| !s.is_empty());
+        let status = budget_status_col.map(|c| get(c)).filter(|s| !s.is_empty());
+        // Not trimmed: leading spaces mean something in Markdown.
+        let budget_notes = budget_notes_col
+            .and_then(|c| record.get(c))
+            .filter(|s| !s.trim().is_empty())
+            .map(str::to_string);
+
         let record_type = get(type_col);
+        // An exported budget without records: a row with dates but no record.
+        let is_budget_only = record_type.is_empty()
+            && get(label_col).is_empty()
+            && get(amount_col).is_empty()
+            && budget_start.is_some()
+            && budget_end.is_some();
+        let row_budget = ParsedBudget {
+            name: budget_name,
+            file_id,
+            start_date: budget_start,
+            end_date: budget_end,
+            status,
+            notes: budget_notes,
+            records: Vec::new(),
+        };
+        if is_budget_only {
+            find_or_add_budget(&mut parsed_budgets, row_budget);
+            continue;
+        }
+
         if record_type != "inflow" && record_type != "outflow" {
             errors.push(format!(
                 "{row_label}: invalid type '{record_type}' (must be 'inflow' or 'outflow'), skipped"
@@ -372,66 +451,167 @@ pub fn parse_csv_preview(
             .filter(|s| !s.is_empty())
             .unwrap_or_else(|| "📝".to_string());
 
-        // Split semicolon-separated tags; deduplicate preserving first-seen order.
-        let tags: Vec<String> = {
-            let raw = tags_col.map(|c| get(c)).unwrap_or_default();
-            if raw.is_empty() {
-                vec![]
-            } else {
-                let mut seen = std::collections::HashSet::new();
-                raw.split(';')
-                    .map(|t| t.trim().to_string())
-                    .filter(|t| !t.is_empty() && seen.insert(t.clone()))
-                    .collect()
-            }
-        };
+        let tags = split_tags(&tags_col.map(|c| get(c)).unwrap_or_default());
 
         let notes: Option<String> = notes_col
             .map(|c| get(c))
             .filter(|s| !s.is_empty());
 
-        let budget_start = budget_start_col
-            .map(|c| get(c))
-            .filter(|s| !s.is_empty());
-        let budget_end = budget_end_col
-            .map(|c| get(c))
-            .filter(|s| !s.is_empty());
+        let is_adjustment =
+            is_adjustment_col.is_some_and(|c| get(c).eq_ignore_ascii_case("true"));
 
-        if !groups_data.contains_key(&budget_name) {
-            order.push(budget_name.clone());
-            groups_data.insert(budget_name.clone(), (budget_start, budget_end, Vec::new()));
-        }
-
-        groups_data
-            .get_mut(&budget_name)
-            .unwrap()
-            .2
-            .push(CsvImportRecord {
-                emoji,
-                label,
-                record_type,
-                amount,
-                tags,
-                notes,
-            });
+        find_or_add_budget(&mut parsed_budgets, row_budget).records.push(CsvImportRecord {
+            emoji,
+            label,
+            record_type,
+            amount,
+            tags,
+            notes,
+            is_adjustment,
+        });
     }
 
-    let groups: Vec<CsvImportGroup> = order
-        .into_iter()
-        .map(|name| {
-            let (start_date, end_date, records) = groups_data.remove(&name).unwrap();
-            let is_new = !existing_budgets.contains(&name);
-            CsvImportGroup {
-                budget: name,
-                is_new,
-                start_date,
-                end_date,
-                records,
+    let mut groups: Vec<CsvImportGroup> = Vec::new();
+    let mut matched_ids: Vec<i32> = Vec::new();
+    for parsed in parsed_budgets {
+        let name = parsed.name.clone();
+        let row_count = parsed.records.len().max(1);
+        match into_import_group(conn, parsed, &matched_ids) {
+            Ok(group) => {
+                matched_ids.extend(group.existing_budget_id);
+                groups.push(group);
             }
-        })
-        .collect();
+            // One message per row, because the preview counts them as skipped rows.
+            Err(reason) => errors.extend(
+                std::iter::repeat_n(format!("Budget '{name}': {reason}, skipped"), row_count),
+            ),
+        }
+    }
 
     Ok(CsvImportPreview { groups, errors })
+}
+
+/// A budget as it stands in the file, before it is compared with the database.
+struct ParsedBudget {
+    name: String,
+    /// `budget_id` in the file. Only tells budgets in the same file apart: the
+    /// database being imported into may use that id for another budget.
+    file_id: Option<String>,
+    start_date: Option<String>,
+    end_date: Option<String>,
+    status: Option<String>,
+    notes: Option<String>,
+    records: Vec<CsvImportRecord>,
+}
+
+/// The entry this row belongs to. Rows belong together when name and `budget_id`
+/// match; a row without an id joins the first budget with its name.
+fn find_or_add_budget(budgets: &mut Vec<ParsedBudget>, row: ParsedBudget) -> &mut ParsedBudget {
+    let position = budgets.iter().position(|budget| {
+        budget.name == row.name && (row.file_id.is_none() || budget.file_id == row.file_id)
+    });
+    match position {
+        Some(index) => {
+            let budget = &mut budgets[index];
+            // The note is on one row only, and rows may have been sorted since.
+            budget.notes = budget.notes.take().or(row.notes);
+            budget.status = budget.status.take().or(row.status);
+            budget
+        }
+        None => {
+            budgets.push(row);
+            budgets.last_mut().unwrap()
+        }
+    }
+}
+
+/// Decide whether a parsed budget is new, and check the fields a new budget needs.
+fn into_import_group(
+    conn: &Connection,
+    parsed: ParsedBudget,
+    matched_ids: &[i32],
+) -> std::result::Result<CsvImportGroup, String> {
+    let start_date = parsed.start_date.as_deref().map(|date| normalize_date(conn, date));
+    let end_date = parsed.end_date.as_deref().map(|date| normalize_date(conn, date));
+
+    let existing_budget_id = find_existing_budget(
+        conn,
+        &parsed.name,
+        start_date.clone().flatten().as_deref(),
+        end_date.clone().flatten().as_deref(),
+        parsed.file_id.is_some(),
+        matched_ids,
+    )
+    .map_err(|e| e.to_string())?;
+
+    let mut status = None;
+    if existing_budget_id.is_none() {
+        if start_date == Some(None) || end_date == Some(None) {
+            return Err("dates must look like 2026-08-31".to_string());
+        }
+        if let (Some(start), Some(end)) = (&start_date, &end_date) {
+            if start > end {
+                return Err("the end date is before the start date".to_string());
+            }
+        }
+        status = parsed.status.as_deref().map(parse_status).transpose()?;
+    }
+
+    Ok(CsvImportGroup {
+        budget: parsed.name,
+        is_new: existing_budget_id.is_none(),
+        existing_budget_id,
+        start_date: start_date.flatten(),
+        end_date: end_date.flatten(),
+        status,
+        notes: parsed.notes,
+        records: parsed.records,
+    })
+}
+
+/// The budget to add records to, if there is one.
+///
+/// Budgets from a full export (`is_export`) must match on name and dates, so two
+/// budgets with the same name stay apart. Hand-made files match on name alone.
+fn find_existing_budget(
+    conn: &Connection,
+    name: &str,
+    start_date: Option<&str>,
+    end_date: Option<&str>,
+    is_export: bool,
+    matched_ids: &[i32],
+) -> Result<Option<i32>> {
+    let mut stmt = conn.prepare(
+        "SELECT id, (start_date IS ?2 AND end_date IS ?3) AS same_dates FROM budgets \
+         WHERE name = ?1 ORDER BY same_dates DESC, id",
+    )?;
+    let candidates = stmt
+        .query_map(params![name, start_date, end_date], |row| Ok((row.get(0)?, row.get(1)?)))?
+        .collect::<Result<Vec<(i32, bool)>>>()?;
+    Ok(candidates
+        .into_iter()
+        .find(|(id, same_dates)| !is_export || (*same_dates && !matched_ids.contains(id)))
+        .map(|(id, _)| id))
+}
+
+/// "2026-8-1" → "2026-08-01". `None` when it is not a real date in that order.
+fn normalize_date(conn: &Connection, text: &str) -> Option<String> {
+    let parts: Vec<u32> = text.split('-').map(|part| part.parse().ok()).collect::<Option<_>>()?;
+    let [year, month, day] = parts[..] else { return None };
+    let date = format!("{year:04}-{month:02}-{day:02}");
+    // SQLite turns an impossible date such as 2026-02-31 into another one, or NULL.
+    let checked: Option<String> = conn
+        .query_row("SELECT date(?1, '+0 days')", [&date], |row| row.get(0))
+        .ok()?;
+    (year >= 1000 && checked.as_deref() == Some(date.as_str())).then_some(date)
+}
+
+fn parse_status(text: &str) -> std::result::Result<String, String> {
+    match text.to_lowercase().as_str() {
+        status @ ("plan" | "active" | "closed") => Ok(status.to_string()),
+        "review" => Ok("active".to_string()), // removed in migration 4
+        _ => Err(format!("unknown status '{text}' (must be plan, active or closed)")),
+    }
 }
 
 // ── CSV import: commit ────────────────────────────────────────────────────────
@@ -444,7 +624,7 @@ const TAG_COLORS: &[&str] = &[
 
 /// Insert the accepted (user-approved) groups into the database in a single transaction.
 ///
-/// For each group: resolves the budget by exact name, or creates it when `is_new` is true.
+/// Each group goes into the budget the preview matched it with, or into a new one.
 /// Tags are auto-created if they don't exist yet, cycling through `TAG_COLORS`.
 /// The whole operation is atomic — any failure rolls back all changes.
 pub fn import_groups(
@@ -471,29 +651,25 @@ pub fn import_groups(
         let mut records_imported = 0i32;
 
         for group in groups {
-            // Resolve or create the budget.
-            let budget_id: i32 = {
-                let existing: Option<i32> = conn
-                    .query_row(
-                        "SELECT id FROM budgets WHERE name = ?1 LIMIT 1",
-                        params![group.budget],
-                        |row| row.get::<_, i64>(0).map(|id| id as i32),
+            let (budget_id, is_new) = match group.existing_budget_id {
+                Some(id) => (id, false),
+                None => {
+                    let start = group.start_date.as_deref().unwrap_or("2000-01-01");
+                    let end   = group.end_date.as_deref().unwrap_or("2000-12-31");
+                    conn.execute(
+                        "INSERT INTO budgets (name, start_date, end_date, status, notes) \
+                         VALUES (?1, ?2, ?3, ?4, ?5)",
+                        params![
+                            group.budget,
+                            start,
+                            end,
+                            group.status.as_deref().unwrap_or("plan"),
+                            group.notes
+                        ],
                     )
-                    .ok();
-                match existing {
-                    Some(id) => id,
-                    None => {
-                        let start = group.start_date.as_deref().unwrap_or("2000-01-01");
-                        let end   = group.end_date.as_deref().unwrap_or("2000-12-31");
-                        conn.execute(
-                            "INSERT INTO budgets (name, start_date, end_date) \
-                             VALUES (?1, ?2, ?3)",
-                            params![group.budget, start, end],
-                        )
-                        .map_err(|e| e.to_string())?;
-                        budgets_created += 1;
-                        conn.last_insert_rowid() as i32
-                    }
+                    .map_err(|e| e.to_string())?;
+                    budgets_created += 1;
+                    (conn.last_insert_rowid() as i32, true)
                 }
             };
 
@@ -517,9 +693,10 @@ pub fn import_groups(
                     tag_ids.push(tag_id);
                 }
 
-                // Determine is_adjustment: true only if budget is active and past end_date.
-                let is_adjustment =
-                    crate::db::budgets::is_adjustment_on(conn, budget_id, &today);
+                // A new budget gets its records as they were exported. A record added to
+                // an existing budget that is active and past its end is an adjustment.
+                let is_adjustment = record.is_adjustment
+                    || (!is_new && crate::db::budgets::is_adjustment_on(conn, budget_id, &today));
 
                 // Insert the record.
                 conn.execute(
@@ -625,6 +802,141 @@ mod tests {
         assert!(snap.record_tags.is_empty());
     }
 
+    // ── CSV round trip ────────────────────────────────────────────────────────
+
+    fn export_text(conn: &Connection) -> String {
+        String::from_utf8(csv_bytes(&dump_csv_rows(conn).unwrap()).unwrap()).unwrap()
+    }
+
+    /// Import everything in `csv_text` and return the row-level errors.
+    fn import_text(conn: &Connection, csv_text: &str) -> Vec<String> {
+        let preview = parse_csv_preview(conn, csv_text).unwrap();
+        import_groups(conn, preview.groups).unwrap();
+        preview.errors
+    }
+
+    fn budget_rows(conn: &Connection) -> Vec<(String, String, String, Option<String>)> {
+        let rows = dump(conn).unwrap().budgets;
+        rows.into_iter()
+            .map(|budget| (budget.name, budget.start_date, budget.status, budget.notes))
+            .collect()
+    }
+
+    #[test]
+    fn export_imports_back_without_losing_anything() {
+        let source = test_conn();
+        let note = "  - indented\n# Plan, \"quoted\"; 日本 🎉\n";
+        let create = |name: &str, start: &str, end: &str, status: &str, notes: Option<&str>| {
+            let budget = budgets::create_budget(&source, name, start, end, notes).unwrap();
+            source
+                .execute("UPDATE budgets SET status = ?1 WHERE id = ?2", params![status, budget.id])
+                .unwrap();
+            budget.id
+        };
+        let january = create("Monthly", "2026-01-01", "2026-01-31", "closed", Some(note));
+        let february = create("Monthly", "2026-02-01", "2026-02-28", "active", None);
+        create("No records yet", "2026-03-01", "2026-03-31", "plan", Some("Only a note"));
+        let add = |budget_id: i32, label: &str| {
+            budgets::create_record(&source, budget_id, "outflow", "🛒", label, 1_000, Some("why"))
+                .unwrap()
+                .id
+        };
+        let tagged = add(january, "Tagged");
+        add(january, "Second");
+        add(february, "Other month");
+        let odd_tag = tags::create_tag(&source, "food;drinks\\", "red").unwrap();
+        let plain_tag = tags::create_tag(&source, "home", "blue").unwrap();
+        budgets::set_record_tags(&source, tagged, &[odd_tag.id, plain_tag.id]).unwrap();
+        source
+            .execute("UPDATE records SET is_adjustment = (label = 'Second')", [])
+            .unwrap();
+
+        let target = test_conn();
+        let errors = import_text(&target, &export_text(&source));
+
+        assert!(errors.is_empty(), "{errors:?}");
+        assert_eq!(budget_rows(&target), budget_rows(&source));
+        assert_eq!(export_text(&target), export_text(&source));
+    }
+
+    #[test]
+    fn budget_note_is_exported_once() {
+        let conn = test_conn();
+        let budget =
+            budgets::create_budget(&conn, "B", "2026-01-01", "2026-01-31", Some("Note")).unwrap();
+        for label in ["One", "Two"] {
+            budgets::create_record(&conn, budget.id, "inflow", "💰", label, 1, None).unwrap();
+        }
+        let notes: Vec<String> =
+            dump_csv_rows(&conn).unwrap().into_iter().map(|row| row.budget_notes).collect();
+        assert_eq!(notes, ["Note", ""]);
+    }
+
+    #[test]
+    fn older_export_still_imports() {
+        let conn = test_conn();
+        let errors = import_text(
+            &conn,
+            "budget,budget_start,budget_end,type,emoji,label,amount,tags,notes,is_adjustment\n\
+             August 2026,2026-08-01,2026-08-31,outflow,🛒,Groceries,450000,food;a\\b,Weekly,false\n",
+        );
+        assert!(errors.is_empty(), "{errors:?}");
+        let expected = ("August 2026".into(), "2026-08-01".into(), "plan".into(), None);
+        assert_eq!(budget_rows(&conn), [expected]);
+        let tag_names: Vec<String> =
+            dump(&conn).unwrap().tags.into_iter().map(|tag| tag.name).collect();
+        assert_eq!(tag_names, ["food", "a\\b"]);
+    }
+
+    #[test]
+    fn template_columns_still_import() {
+        let conn = test_conn();
+        let errors = import_text(
+            &conn,
+            "budget,budget_start,budget_end,type,emoji,label,amount,tags,notes\n\
+             August 2026,2026-8-1,2026-08-31,inflow,💼,Salary,8500000,salary,\n",
+        );
+        assert!(errors.is_empty(), "{errors:?}");
+        assert_eq!(budget_rows(&conn)[0].1, "2026-08-01", "the date is stored in full");
+    }
+
+    #[test]
+    fn import_into_an_existing_budget_keeps_its_status_and_note() {
+        let conn = test_conn();
+        budgets::create_budget(&conn, "B", "2026-01-01", "2026-01-31", Some("Mine")).unwrap();
+        import_text(
+            &conn,
+            "budget,budget_start,budget_end,type,label,amount,budget_status,budget_notes,budget_id\n\
+             B,2026-01-01,2026-01-31,inflow,Pay,1,closed,Theirs,9\n",
+        );
+        let expected = ("B".into(), "2026-01-01".into(), "plan".into(), Some("Mine".into()));
+        assert_eq!(budget_rows(&conn), [expected]);
+        assert_eq!(dump(&conn).unwrap().records.len(), 1);
+    }
+
+    #[test]
+    fn rows_without_dates_join_an_existing_budget_by_name() {
+        let conn = test_conn();
+        budgets::create_budget(&conn, "B", "2026-01-01", "2026-01-31", None).unwrap();
+        import_text(&conn, "budget,type,label,amount\nB,inflow,Pay,1\n");
+        assert_eq!(budget_rows(&conn).len(), 1);
+    }
+
+    #[test]
+    fn new_budget_with_bad_dates_or_status_is_refused() {
+        let conn = test_conn();
+        let errors = import_text(
+            &conn,
+            "budget,budget_start,budget_end,type,label,amount,budget_status\n\
+             Spreadsheet date,1/8/2026,31/8/2026,inflow,Pay,1,plan\n\
+             No such day,2026-02-01,2026-02-31,inflow,Pay,1,plan\n\
+             Backwards,2026-03-31,2026-03-01,inflow,Pay,1,plan\n\
+             Odd status,2026-04-01,2026-04-30,inflow,Pay,1,done\n",
+        );
+        assert_eq!(errors.len(), 4, "{errors:?}");
+        assert!(budget_rows(&conn).is_empty());
+    }
+
     // ── dump_csv_rows ─────────────────────────────────────────────────────────
 
     #[test]
@@ -641,13 +953,13 @@ mod tests {
         assert_eq!(salary.budget_end, "2026-12-31");
         assert_eq!(salary.emoji, "💰");
         assert_eq!(salary.label, "Salary");
-        assert_eq!(salary.amount, 5_000_000);
+        assert_eq!(salary.amount, Some(5_000_000));
         assert_eq!(salary.tags, ""); // no tags on salary
 
         let groceries = rows.iter().find(|r| r.record_type == "outflow").unwrap();
         assert_eq!(groceries.label, "Groceries");
         assert_eq!(groceries.tags, "Food"); // exactly one tag, no semicolons
-        assert_eq!(groceries.amount, 500_000);
+        assert_eq!(groceries.amount, Some(500_000));
     }
 
     #[test]

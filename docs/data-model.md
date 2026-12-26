@@ -177,25 +177,34 @@ reset_all_data()                                  -- permanently delete everythi
 
 **CSV column layouts — export vs import template are different:**
 
-Full export (`export_csv`) — 10 columns:
+Full export (`export_csv`) — 13 columns, one row per record and one for each budget without records:
 ```
-budget, budget_start, budget_end, type, emoji, label, amount, tags, notes, is_adjustment
+budget, budget_start, budget_end, type, emoji, label, amount, tags, notes, is_adjustment, budget_status, budget_notes, budget_id
 ```
 
-Import template (`export_csv_template`) — 9 columns (no `is_adjustment`; computed on import):
+Import template (`export_csv_template`) — the first 9 columns; the rest are optional on import:
 ```
 budget, budget_start, budget_end, type, emoji, label, amount, tags, notes
 ```
 
 Notes:
-- `budget_start`/`budget_end` — only used when import creates a new budget
-- `type` — `inflow` | `outflow`
-- `tags` — semicolon-separated names; auto-created on import if absent
-- `is_adjustment` — present in exports as reference; the parser ignores it on import (recomputed: true only when budget is active and past its end date)
+- `budget_start`/`budget_end` — only used when import creates a new budget. `YYYY-MM-DD`; a new budget with impossible or reversed dates is skipped with a message
+- `type` — `inflow` | `outflow`; empty (with `label` and `amount`) on the row of a budget without records
+- `tags` — semicolon-separated names; auto-created on import if absent. A `;` or `\` inside a name is written as `\;` or `\\`
+- `is_adjustment` — kept as exported. A record added to an existing budget that is active and past its end date is always an adjustment
+- `budget_status` — `plan` | `active` | `closed`; a new budget without it starts as `plan`
+- `budget_notes` — written on the budget's first row only
+- `budget_id` — tells budgets with the same name apart within one file. It is not the id the budget gets on import
+- Tag colors and creation times are not in the CSV. Use a database backup for a complete copy
+
+Which budget a group goes into:
+- With `budget_id` (a full export): the existing budget with the same name and dates, otherwise a new one
+- Without it (template, older exports): the existing budget with the same name, otherwise a new one
+- An existing budget keeps its own status and note
 
 **CSV import types**:
-- `CsvImportRecord` — `{ emoji, label, type, amount, tags: string[], notes }`
-- `CsvImportGroup` — `{ budget, isNew, startDate, endDate, records }`
+- `CsvImportRecord` — `{ emoji, label, type, amount, tags: string[], notes, isAdjustment }`
+- `CsvImportGroup` — `{ budget, isNew, existingBudgetId, startDate, endDate, status, notes, records }`
 - `CsvImportPreview` — `{ groups, errors: string[] }` (errors = skipped rows with reasons)
 - `ImportResult` — `{ budgetsCreated, recordsImported }`
 

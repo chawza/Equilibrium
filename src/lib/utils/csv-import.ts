@@ -7,7 +7,8 @@ export function previewRowKey(groupIndex: number, recordIndex: number): string {
 
 /**
  * Apply the user's choices to the previewed groups: drop declined records, switch
- * inflow/outflow where asked, and leave out groups with nothing left to import.
+ * inflow/outflow where asked, and leave out groups whose records were all declined.
+ * A budget that has no records in the file is kept.
  */
 export function applyPreviewChoices<
 	ImportRecord extends { type: string },
@@ -26,5 +27,5 @@ export function applyPreviewChoices<
 				return declined[rowKey] ? [] : [{ ...record, type: typeOverride[rowKey] ?? record.type }];
 			}),
 		}))
-		.filter((group) => group.records.length > 0);
+		.filter((group, groupIndex) => group.records.length > 0 || groups[groupIndex].records.length === 0);
 }
