@@ -2,6 +2,7 @@
 	import { Sun, Moon, Calendar, Download, Upload, Database, BookOpen, Keyboard, LayoutGrid, Filter } from '@lucide/svelte';
 import { goto } from '$app/navigation';
 	import { onboardingStore } from '$lib/stores/onboarding.svelte';
+	import { backupFileName } from '$lib/utils/format';
 	import { toast } from 'svelte-sonner';
 	import { save, open } from '@tauri-apps/plugin-dialog';
 	import { themeStore } from '$lib/stores/theme.svelte';
@@ -75,7 +76,7 @@ import { goto } from '$app/navigation';
 	async function handleBackupDb() {
 		try {
 			const dest = await save({
-				defaultPath: 'equilibrium.db',
+				defaultPath: backupFileName(),
 				filters: [{ name: 'SQLite Database', extensions: ['db'] }]
 			});
 			if (!dest) return;

@@ -231,8 +231,8 @@ Changes must propagate immediately across all budgets and records.
 **Data** (one card, rows with dividers)
 - Export to CSV (Download icon + outline button) → exports all records as a spreadsheet
 - Import from CSV (Upload icon + outline button) → navigates to `/import`; a "template" button beside it downloads a starter CSV
-- Backup database (Database icon + outline button) → saves a full SQLite snapshot
-- Restore database (Upload icon + outline button) → replaces all current data with a backup file; confirmation: inline "Replaces all data and restarts. Sure? [Cancel] [Restore]", then a full-window "Restoring database…" overlay
+- Backup database (Database icon + outline button) → saves a full SQLite snapshot; the suggested name holds the date and time
+- Restore database (Upload icon + outline button) → replaces all current data with a backup file; confirmation: inline "Replaces all data and restarts. Sure? [Cancel] [Restore]", then a full-window "Restoring database…" overlay. After the restart a toast names the file that keeps the previous data
 
 **Help** (one card, rows with dividers)
 - App Tour (Book icon + "Show again" outline button) → opens `TourModal`

@@ -463,119 +463,107 @@ pub fn import_groups(
     // Read the clock once for the whole import.
     let today = crate::db::budgets::local_today(conn);
 
-    conn.execute_batch("BEGIN;").map_err(|e| e.to_string())?;
+    // Rolls back when dropped, so any error below undoes the whole import.
+    let transaction = conn.unchecked_transaction().map_err(|e| e.to_string())?;
+    let mut budgets_created = 0i32;
+    let mut records_imported = 0i32;
 
-    let result = (|| -> std::result::Result<ImportResult, String> {
-        let mut budgets_created = 0i32;
-        let mut records_imported = 0i32;
-
-        for group in groups {
-            // Resolve or create the budget.
-            let budget_id: i32 = {
-                let existing: Option<i32> = conn
-                    .query_row(
-                        "SELECT id FROM budgets WHERE name = ?1 LIMIT 1",
-                        params![group.budget],
-                        |row| row.get::<_, i64>(0).map(|id| id as i32),
-                    )
-                    .ok();
-                match existing {
-                    Some(id) => id,
-                    None => {
-                        let start = group.start_date.as_deref().unwrap_or("2000-01-01");
-                        let end   = group.end_date.as_deref().unwrap_or("2000-12-31");
-                        conn.execute(
-                            "INSERT INTO budgets (name, start_date, end_date) \
-                             VALUES (?1, ?2, ?3)",
-                            params![group.budget, start, end],
-                        )
-                        .map_err(|e| e.to_string())?;
-                        budgets_created += 1;
-                        conn.last_insert_rowid() as i32
-                    }
-                }
-            };
-
-            for record in group.records {
-                // Resolve or create each tag; collect their IDs.
-                let mut tag_ids: Vec<i32> = Vec::new();
-                for tag_name in &record.tags {
-                    let tag_id = if let Some(&id) = tag_map.get(tag_name.as_str()) {
-                        id
-                    } else {
-                        let color = TAG_COLORS[tag_map.len() % TAG_COLORS.len()];
-                        conn.execute(
-                            "INSERT INTO tags (name, color) VALUES (?1, ?2)",
-                            params![tag_name, color],
-                        )
-                        .map_err(|e| e.to_string())?;
-                        let id = conn.last_insert_rowid() as i32;
-                        tag_map.insert(tag_name.clone(), id);
-                        id
-                    };
-                    tag_ids.push(tag_id);
-                }
-
-                // Determine is_adjustment: true only if budget is active and past end_date.
-                let is_adjustment =
-                    crate::db::budgets::is_adjustment_on(conn, budget_id, &today);
-
-                // Insert the record.
-                conn.execute(
-                    "INSERT INTO records \
-                         (budget_id, type, emoji, label, amount, notes, is_adjustment) \
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
-                    params![
-                        budget_id,
-                        record.record_type,
-                        record.emoji,
-                        record.label,
-                        record.amount,
-                        record.notes,
-                        is_adjustment
-                    ],
+    for group in groups {
+        // Resolve or create the budget.
+        let budget_id: i32 = {
+            let existing: Option<i32> = conn
+                .query_row(
+                    "SELECT id FROM budgets WHERE name = ?1 LIMIT 1",
+                    params![group.budget],
+                    |row| row.get::<_, i64>(0).map(|id| id as i32),
                 )
-                .map_err(|e| e.to_string())?;
-                let record_id = conn.last_insert_rowid() as i32;
-
-                // Attach tags.
-                for tag_id in tag_ids {
+                .ok();
+            match existing {
+                Some(id) => id,
+                None => {
+                    let start = group.start_date.as_deref().unwrap_or("2000-01-01");
+                    let end   = group.end_date.as_deref().unwrap_or("2000-12-31");
                     conn.execute(
-                        "INSERT INTO record_tags (record_id, tag_id) VALUES (?1, ?2)",
-                        params![record_id, tag_id],
+                        "INSERT INTO budgets (name, start_date, end_date) \
+                         VALUES (?1, ?2, ?3)",
+                        params![group.budget, start, end],
                     )
                     .map_err(|e| e.to_string())?;
+                    budgets_created += 1;
+                    conn.last_insert_rowid() as i32
                 }
-
-                records_imported += 1;
             }
-        }
+        };
 
-        Ok(ImportResult { budgets_created, records_imported })
-    })();
+        for record in group.records {
+            // Resolve or create each tag; collect their IDs.
+            let mut tag_ids: Vec<i32> = Vec::new();
+            for tag_name in &record.tags {
+                let tag_id = if let Some(&id) = tag_map.get(tag_name.as_str()) {
+                    id
+                } else {
+                    let color = TAG_COLORS[tag_map.len() % TAG_COLORS.len()];
+                    conn.execute(
+                        "INSERT INTO tags (name, color) VALUES (?1, ?2)",
+                        params![tag_name, color],
+                    )
+                    .map_err(|e| e.to_string())?;
+                    let id = conn.last_insert_rowid() as i32;
+                    tag_map.insert(tag_name.clone(), id);
+                    id
+                };
+                tag_ids.push(tag_id);
+            }
 
-    match result {
-        Ok(r) => {
-            conn.execute_batch("COMMIT;").map_err(|e| e.to_string())?;
-            Ok(r)
-        }
-        Err(e) => {
-            conn.execute_batch("ROLLBACK;").ok();
-            Err(e)
+            // Determine is_adjustment: true only if budget is active and past end_date.
+            let is_adjustment =
+                crate::db::budgets::is_adjustment_on(conn, budget_id, &today);
+
+            // Insert the record.
+            conn.execute(
+                "INSERT INTO records \
+                     (budget_id, type, emoji, label, amount, notes, is_adjustment) \
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                params![
+                    budget_id,
+                    record.record_type,
+                    record.emoji,
+                    record.label,
+                    record.amount,
+                    record.notes,
+                    is_adjustment
+                ],
+            )
+            .map_err(|e| e.to_string())?;
+            let record_id = conn.last_insert_rowid() as i32;
+
+            // Attach tags.
+            for tag_id in tag_ids {
+                conn.execute(
+                    "INSERT INTO record_tags (record_id, tag_id) VALUES (?1, ?2)",
+                    params![record_id, tag_id],
+                )
+                .map_err(|e| e.to_string())?;
+            }
+
+            records_imported += 1;
         }
     }
+
+    transaction.commit().map_err(|e| e.to_string())?;
+    Ok(ImportResult { budgets_created, records_imported })
 }
 
 /// Delete all rows from all four tables in FK-safe order.
 pub fn reset(conn: &Connection) -> Result<()> {
+    let transaction = conn.unchecked_transaction()?;
     conn.execute_batch(
-        "BEGIN;
-         DELETE FROM record_tags;
+        "DELETE FROM record_tags;
          DELETE FROM records;
          DELETE FROM tags;
-         DELETE FROM budgets;
-         COMMIT;",
-    )
+         DELETE FROM budgets;",
+    )?;
+    transaction.commit()
 }
 
 // ── Tests ──────────────────────────────────────────────────────────────────────
@@ -676,39 +664,38 @@ mod tests {
         assert!(tags.contains("Beta"), "missing Beta in: {tags}");
     }
 
-    // ── copy_db (file-level copy) ─────────────────────────────────────────────
+    // ── locked database ───────────────────────────────────────────────────────
 
+    /// A write that fails because another process holds the database must not
+    /// leave a transaction open: later edits would look saved and vanish on quit.
     #[test]
-    fn copy_db_file_round_trip() {
-        use tempfile::tempdir;
+    fn writes_after_a_locked_database_are_still_saved() {
+        let dir = tempfile::tempdir().unwrap();
+        let db_path = dir.path().join("live.db");
+        let conn = crate::db::init(&db_path).unwrap();
+        populate(&conn);
+        conn.busy_timeout(std::time::Duration::ZERO).unwrap();
+        let other = Connection::open(&db_path).unwrap();
+        let import = || CsvImportGroup {
+            budget: "Imported".to_string(),
+            is_new: true,
+            start_date: None,
+            end_date: None,
+            records: vec![],
+        };
 
-        let dir = tempdir().unwrap();
-        let src_path = dir.path().join("src.db");
-        let dst_path = dir.path().join("dst.db");
+        other.execute_batch("BEGIN IMMEDIATE;").unwrap();
+        assert!(reset(&conn).is_err());
+        assert!(budgets::set_record_tags(&conn, 1, &[1]).is_err());
+        assert!(budgets::duplicate_budget(&conn, 1, "Copy", "2026-02-01", "2026-02-28").is_err());
+        assert!(import_groups(&conn, vec![import()]).is_err());
+        assert!(conn.is_autocommit(), "no transaction may stay open");
+        other.execute_batch("ROLLBACK;").unwrap();
 
-        // Create a real file-backed DB with one budget
-        {
-            let src_conn = crate::db::init(&src_path).unwrap();
-            budgets::create_budget(&src_conn, "Test Budget", "2026-01-01", "2026-12-31", None)
-                .unwrap();
-        }
-
-        // Copy the file
-        std::fs::copy(&src_path, &dst_path).unwrap();
-
-        // Open the copy and verify it contains the same data
-        let dst_conn = rusqlite::Connection::open(&dst_path).unwrap();
-        dst_conn
-            .execute_batch("PRAGMA foreign_keys = ON;")
+        budgets::create_budget(&conn, "Saved after", "2026-03-01", "2026-03-31", None).unwrap();
+        let saved: i32 = other
+            .query_row("SELECT count(*) FROM budgets", [], |row| row.get(0))
             .unwrap();
-        let count: i32 = dst_conn
-            .query_row("SELECT COUNT(*) FROM budgets", [], |row| row.get(0))
-            .unwrap();
-        assert_eq!(count, 1);
-        let name: String = dst_conn
-            .query_row("SELECT name FROM budgets LIMIT 1", [], |row| row.get(0))
-            .unwrap();
-        assert_eq!(name, "Test Budget");
+        assert_eq!(saved, 2, "another connection sees the new budget");
     }
-
 }

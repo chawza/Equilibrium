@@ -75,20 +75,14 @@ pub fn run_migrations(conn: &Connection) -> rusqlite::Result<()> {
         if applied.contains(&m.version) {
             continue;
         }
-        conn.execute_batch("BEGIN;")?;
-        match (m.up)(conn) {
-            Ok(()) => {
-                conn.execute(
-                    "INSERT INTO schema_migrations (version, name) VALUES (?1, ?2)",
-                    rusqlite::params![m.version, m.name],
-                )?;
-                conn.execute_batch("COMMIT;")?;
-            }
-            Err(e) => {
-                let _ = conn.execute_batch("ROLLBACK;");
-                return Err(e);
-            }
-        }
+        // Rolls back when dropped, whichever step fails.
+        let transaction = conn.unchecked_transaction()?;
+        (m.up)(conn)?;
+        conn.execute(
+            "INSERT INTO schema_migrations (version, name) VALUES (?1, ?2)",
+            rusqlite::params![m.version, m.name],
+        )?;
+        transaction.commit()?;
     }
 
     Ok(())
