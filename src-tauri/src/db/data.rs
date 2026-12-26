@@ -809,50 +809,6 @@ mod tests {
         assert!(snap.record_tags.is_empty());
     }
 
-    // ── dump_csv_rows ─────────────────────────────────────────────────────────
-
-    #[test]
-    fn csv_rows_correct_count_and_shape() {
-        let conn = test_conn();
-        populate(&conn);
-        let rows = dump_csv_rows(&conn).unwrap();
-        // populate() creates 2 records (Salary + Groceries)
-        assert_eq!(rows.len(), 2);
-
-        let salary = rows.iter().find(|r| r.record_type == "inflow").unwrap();
-        assert_eq!(salary.budget, "Budget 1");
-        assert_eq!(salary.budget_start, "2026-01-01");
-        assert_eq!(salary.budget_end, "2026-12-31");
-        assert_eq!(salary.emoji, "💰");
-        assert_eq!(salary.label, "Salary");
-        assert_eq!(salary.amount, Some(5_000_000));
-        assert_eq!(salary.tags, ""); // no tags on salary
-
-        let groceries = rows.iter().find(|r| r.record_type == "outflow").unwrap();
-        assert_eq!(groceries.label, "Groceries");
-        assert_eq!(groceries.tags, "Food"); // exactly one tag, no semicolons
-        assert_eq!(groceries.amount, Some(500_000));
-    }
-
-    #[test]
-    fn csv_rows_semicolon_joins_multiple_tags() {
-        let conn = test_conn();
-        let budget = budgets::create_budget(&conn, "B", "2026-01-01", "2026-12-31", None).unwrap();
-        let r =
-            budgets::create_record(&conn, budget.id, "outflow", "🛒", "Item", 1_000, None).unwrap();
-        let t1 = tags::create_tag(&conn, "Alpha", "red").unwrap();
-        let t2 = tags::create_tag(&conn, "Beta", "blue").unwrap();
-        budgets::set_record_tags(&conn, r.id, &[t1.id, t2.id]).unwrap();
-
-        let rows = dump_csv_rows(&conn).unwrap();
-        assert_eq!(rows.len(), 1);
-        // Tags may be in insertion order; both names must appear semicolon-separated
-        let tags = &rows[0].tags;
-        assert!(tags.contains(';'), "expected semicolon separator, got: {tags}");
-        assert!(tags.contains("Alpha"), "missing Alpha in: {tags}");
-        assert!(tags.contains("Beta"), "missing Beta in: {tags}");
-    }
-
     // ── CSV round trip ────────────────────────────────────────────────────────
 
     fn export_text(conn: &Connection) -> String {
@@ -986,6 +942,50 @@ mod tests {
         );
         assert_eq!(errors.len(), 4, "{errors:?}");
         assert!(budget_rows(&conn).is_empty());
+    }
+
+    // ── dump_csv_rows ─────────────────────────────────────────────────────────
+
+    #[test]
+    fn csv_rows_correct_count_and_shape() {
+        let conn = test_conn();
+        populate(&conn);
+        let rows = dump_csv_rows(&conn).unwrap();
+        // populate() creates 2 records (Salary + Groceries)
+        assert_eq!(rows.len(), 2);
+
+        let salary = rows.iter().find(|r| r.record_type == "inflow").unwrap();
+        assert_eq!(salary.budget, "Budget 1");
+        assert_eq!(salary.budget_start, "2026-01-01");
+        assert_eq!(salary.budget_end, "2026-12-31");
+        assert_eq!(salary.emoji, "💰");
+        assert_eq!(salary.label, "Salary");
+        assert_eq!(salary.amount, Some(5_000_000));
+        assert_eq!(salary.tags, ""); // no tags on salary
+
+        let groceries = rows.iter().find(|r| r.record_type == "outflow").unwrap();
+        assert_eq!(groceries.label, "Groceries");
+        assert_eq!(groceries.tags, "Food"); // exactly one tag, no semicolons
+        assert_eq!(groceries.amount, Some(500_000));
+    }
+
+    #[test]
+    fn csv_rows_semicolon_joins_multiple_tags() {
+        let conn = test_conn();
+        let budget = budgets::create_budget(&conn, "B", "2026-01-01", "2026-12-31", None).unwrap();
+        let r =
+            budgets::create_record(&conn, budget.id, "outflow", "🛒", "Item", 1_000, None).unwrap();
+        let t1 = tags::create_tag(&conn, "Alpha", "red").unwrap();
+        let t2 = tags::create_tag(&conn, "Beta", "blue").unwrap();
+        budgets::set_record_tags(&conn, r.id, &[t1.id, t2.id]).unwrap();
+
+        let rows = dump_csv_rows(&conn).unwrap();
+        assert_eq!(rows.len(), 1);
+        // Tags may be in insertion order; both names must appear semicolon-separated
+        let tags = &rows[0].tags;
+        assert!(tags.contains(';'), "expected semicolon separator, got: {tags}");
+        assert!(tags.contains("Alpha"), "missing Alpha in: {tags}");
+        assert!(tags.contains("Beta"), "missing Beta in: {tags}");
     }
 
     // ── copy_db (file-level copy) ─────────────────────────────────────────────
