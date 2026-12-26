@@ -159,8 +159,8 @@ preview_csv_import(path)               → CsvImportPreview  -- parse + group; v
 import_csv(groups: CsvImportGroup[])   → ImportResult      -- atomic insert of approved records
 
 -- SQLite backup / restore (full-database swap)
-copy_db(dest)                                     -- checkpoint WAL then copy raw .db
-stage_restore(src)                                -- validate .db, stage it, restart app
+copy_db(dest)                                     -- save a complete copy as one .db file; refuses the live file
+stage_restore(src)                                -- stage a checked, migrated copy of the .db, restart app
 take_restore_status()                  → RestoreOutcome?    -- consume post-restart outcome
 
 -- Misc
@@ -168,6 +168,12 @@ get_db_path()                          → String   -- on-disk path of the live 
 get_runtime_info()                     → RuntimeInfo -- { mode: production|dev|custom, dbPath } for the debug indicator
 reset_all_data()                                  -- permanently delete everything
 ```
+
+**Backup and restore safety** (`src-tauri/src/db/backup.rs`)
+- Copies use SQLite's backup API, so writes still in the `-wal` file are included. A backup is written to a temporary file and renamed when complete.
+- A restore is staged in `<database file>.restore.*` files beside the live database and swapped in on the next launch. A debug build never picks up a restore meant for the release build.
+- The database that was replaced is kept beside the live one as `before-restore-<date>-<time>.db`. These copies are never deleted by the app.
+- A restore that fails leaves the live database in place and is not retried.
 
 **CSV column layouts — export vs import template are different:**
 

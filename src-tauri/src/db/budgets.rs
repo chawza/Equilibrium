@@ -310,7 +310,8 @@ pub fn duplicate_budget(
         .ok()
         .flatten();
 
-    conn.execute_batch("BEGIN;")?;
+    // Rolls back when dropped, so an error can't leave the connection mid-transaction.
+    let transaction = conn.unchecked_transaction()?;
 
     // 1. Create the new budget row (status defaults to 'plan' in schema), carrying notes.
     conn.execute(
@@ -343,7 +344,7 @@ pub fn duplicate_budget(
         }
     }
 
-    conn.execute_batch("COMMIT;")?;
+    transaction.commit()?;
 
     load_budget_by_id(conn, new_budget_id)
 }
@@ -462,7 +463,8 @@ pub fn delete_record(conn: &Connection, id: i32) -> Result<()> {
 
 pub fn set_record_tags(conn: &Connection, record_id: i32, tag_ids: &[i32]) -> Result<BudgetRecord> {
     // Replace all tags for this record atomically
-    conn.execute_batch("BEGIN;")?;
+    // Rolls back when dropped, so an error can't leave the connection mid-transaction.
+    let transaction = conn.unchecked_transaction()?;
     conn.execute(
         "DELETE FROM record_tags WHERE record_id = ?1",
         params![record_id],
@@ -473,7 +475,7 @@ pub fn set_record_tags(conn: &Connection, record_id: i32, tag_ids: &[i32]) -> Re
             params![record_id, tag_id],
         )?;
     }
-    conn.execute_batch("COMMIT;")?;
+    transaction.commit()?;
 
     // Reload the record
     let (budget_id, record_type, emoji, label, amount, notes, is_adjustment): (

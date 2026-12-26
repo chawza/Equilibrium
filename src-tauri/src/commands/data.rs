@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use tauri::{Manager, State};
 
 use crate::db::{self, DbState};
@@ -113,10 +113,9 @@ pub fn import_csv(
     db::data::import_groups(&conn, groups)
 }
 
-/// Copy the raw SQLite database file to `dest`.
+/// Save a complete copy of the database to `dest`, as one `.db` file.
 ///
-/// Checkpoints the WAL first so recent writes are flushed into the main file
-/// and the backup is complete and consistent.
+/// Refuses the live database file itself as the destination.
 #[tauri::command]
 #[specta::specta]
 pub fn copy_db(
@@ -124,20 +123,13 @@ pub fn copy_db(
     state: State<'_, DbState>,
     dest: String,
 ) -> CmdResult<()> {
-    let src = db_path(&app)?;
-    // Flush WAL into the main file so the copy contains all committed writes.
-    {
-        let conn = state.0.lock().map_err(|e| e.to_string())?;
-        conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);")
-            .map_err(|e| e.to_string())?;
-    }
-    std::fs::copy(&src, &dest)
-        .map(|_| ())
-        .map_err(|e| e.to_string())
+    let live_path = db_path(&app)?;
+    let conn = state.0.lock().map_err(|e| e.to_string())?;
+    db::backup::backup_to(&conn, &live_path, Path::new(&dest))
 }
 
-/// Validate a `.db` file as an Equilibrium backup, stage it, then restart the
-/// app so the startup handler can swap it in before opening the live connection.
+/// Check a `.db` file as an Equilibrium backup, stage a copy of it, then restart
+/// the app so the startup handler can swap it in before opening the live connection.
 ///
 /// Returns `Err` immediately on any validation or I/O failure — no restart
 /// occurs and the live database is untouched. On success this function diverges
@@ -145,87 +137,24 @@ pub fn copy_db(
 #[tauri::command]
 #[specta::specta]
 pub fn stage_restore(app: tauri::AppHandle, src: String) -> CmdResult<()> {
-    // 1. Open the candidate file read-only for validation.
-    let candidate = rusqlite::Connection::open_with_flags(
-        &src,
-        rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
-    )
-    .map_err(|e| format!("Not a valid SQLite database: {e}"))?;
-
-    // 2. Integrity check — must return exactly "ok".
-    let integrity: String = candidate
-        .query_row("PRAGMA integrity_check", [], |row| row.get(0))
-        .map_err(|e| format!("Integrity check failed: {e}"))?;
-    if integrity != "ok" {
-        return Err(format!("Database integrity check failed: {integrity}"));
-    }
-
-    // 3. Verify all four Equilibrium tables are present.
-    for table in ["budgets", "records", "tags", "record_tags"] {
-        let count: i32 = candidate
-            .query_row(
-                "SELECT count(*) FROM sqlite_master WHERE type='table' AND name=?1",
-                rusqlite::params![table],
-                |row| row.get(0),
-            )
-            .map_err(|e| e.to_string())?;
-        if count == 0 {
-            return Err(format!(
-                "Not an Equilibrium database: missing table '{table}'"
-            ));
-        }
-    }
-    drop(candidate);
-
-    let data_dir = app_data_dir(&app)?;
-    let staged = data_dir.join("equilibrium.restore.staged");
-    let marker = data_dir.join("equilibrium.restore.marker");
-
-    // 4. Stage: copy the candidate to the staging path.
-    std::fs::copy(&src, &staged)
-        .map_err(|e| format!("Failed to stage backup file: {e}"))?;
-
-    // 5. Write the marker only after the copy fully succeeds, so a half-written
-    //    staged file (e.g. disk full mid-copy) is never swapped in.
-    std::fs::write(&marker, b"")
-        .map_err(|e| format!("Failed to write restore marker: {e}"))?;
-
-    // 6. Restart — diverges; the startup handler in lib.rs::setup() detects the
-    //    marker before opening the DB and swaps the staged file into place.
+    db::backup::stage_restore(&db_path(&app)?, Path::new(&src))?;
     tauri::process::restart(&app.env());
 }
 
-/// Check for a pending restore outcome written by the startup handler and
-/// consume it (deletes the sentinel file). Returns `Some` exactly once per
-/// restore attempt, then `None` on all subsequent calls.
+/// Return the outcome of the last restore, once. `None` on all later calls.
 ///
 /// Call this from the frontend `onMount` to surface a post-restart toast.
 #[tauri::command]
 #[specta::specta]
 pub fn take_restore_status(app: tauri::AppHandle) -> CmdResult<Option<RestoreOutcome>> {
-    let data_dir = app_data_dir(&app)?;
-    let done_path = data_dir.join("equilibrium.restore.done");
-    let failed_path = data_dir.join("equilibrium.restore.failed");
-
-    if done_path.exists() {
-        std::fs::remove_file(&done_path).ok();
-        return Ok(Some(RestoreOutcome {
-            ok: true,
-            message: "Database restored successfully".to_string(),
-        }));
-    }
-
-    if failed_path.exists() {
-        let msg = std::fs::read_to_string(&failed_path)
-            .unwrap_or_else(|_| "Unknown error".to_string());
-        std::fs::remove_file(&failed_path).ok();
-        return Ok(Some(RestoreOutcome {
+    let outcome = db::backup::take_restore_outcome(&db_path(&app)?);
+    Ok(outcome.map(|result| match result {
+        Ok(message) => RestoreOutcome { ok: true, message },
+        Err(reason) => RestoreOutcome {
             ok: false,
-            message: format!("Restore failed: {msg}"),
-        }));
-    }
-
-    Ok(None)
+            message: format!("Restore failed: {reason}"),
+        },
+    }))
 }
 
 /// Permanently delete all budgets, records, tags, and record_tags.

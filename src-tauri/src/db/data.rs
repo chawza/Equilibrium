@@ -643,7 +643,8 @@ pub fn import_groups(
     // Read the clock once for the whole import.
     let today = crate::db::budgets::local_today(conn);
 
-    conn.execute_batch("BEGIN;").map_err(|e| e.to_string())?;
+    // Rolls back when dropped, so any error below undoes the whole import.
+    let transaction = conn.unchecked_transaction().map_err(|e| e.to_string())?;
 
     let result = (|| -> std::result::Result<ImportResult, String> {
         let mut budgets_created = 0i32;
@@ -729,30 +730,22 @@ pub fn import_groups(
         }
 
         Ok(ImportResult { budgets_created, records_imported })
-    })();
+    })()?;
 
-    match result {
-        Ok(r) => {
-            conn.execute_batch("COMMIT;").map_err(|e| e.to_string())?;
-            Ok(r)
-        }
-        Err(e) => {
-            conn.execute_batch("ROLLBACK;").ok();
-            Err(e)
-        }
-    }
+    transaction.commit().map_err(|e| e.to_string())?;
+    Ok(result)
 }
 
 /// Delete all rows from all four tables in FK-safe order.
 pub fn reset(conn: &Connection) -> Result<()> {
+    let transaction = conn.unchecked_transaction()?;
     conn.execute_batch(
-        "BEGIN;
-         DELETE FROM record_tags;
+        "DELETE FROM record_tags;
          DELETE FROM records;
          DELETE FROM tags;
-         DELETE FROM budgets;
-         COMMIT;",
-    )
+         DELETE FROM budgets;",
+    )?;
+    transaction.commit()
 }
 
 // ── Tests ──────────────────────────────────────────────────────────────────────
@@ -988,39 +981,33 @@ mod tests {
         assert!(tags.contains("Beta"), "missing Beta in: {tags}");
     }
 
-    // ── copy_db (file-level copy) ─────────────────────────────────────────────
+    // ── locked database ───────────────────────────────────────────────────────
 
+    /// A write that fails because another process holds the database must not
+    /// leave a transaction open: later edits would look saved and vanish on quit.
     #[test]
-    fn copy_db_file_round_trip() {
-        use tempfile::tempdir;
+    fn writes_after_a_locked_database_are_still_saved() {
+        let dir = tempfile::tempdir().unwrap();
+        let db_path = dir.path().join("live.db");
+        let conn = crate::db::init(&db_path).unwrap();
+        populate(&conn);
+        conn.busy_timeout(std::time::Duration::ZERO).unwrap();
+        let other = Connection::open(&db_path).unwrap();
+        let preview =
+            parse_csv_preview(&conn, "budget,type,label,amount\nImported,inflow,Pay,1\n").unwrap();
 
-        let dir = tempdir().unwrap();
-        let src_path = dir.path().join("src.db");
-        let dst_path = dir.path().join("dst.db");
+        other.execute_batch("BEGIN IMMEDIATE;").unwrap();
+        assert!(reset(&conn).is_err());
+        assert!(budgets::set_record_tags(&conn, 1, &[1]).is_err());
+        assert!(budgets::duplicate_budget(&conn, 1, "Copy", "2026-02-01", "2026-02-28").is_err());
+        assert!(import_groups(&conn, preview.groups).is_err());
+        assert!(conn.is_autocommit(), "no transaction may stay open");
+        other.execute_batch("ROLLBACK;").unwrap();
 
-        // Create a real file-backed DB with one budget
-        {
-            let src_conn = crate::db::init(&src_path).unwrap();
-            budgets::create_budget(&src_conn, "Test Budget", "2026-01-01", "2026-12-31", None)
-                .unwrap();
-        }
-
-        // Copy the file
-        std::fs::copy(&src_path, &dst_path).unwrap();
-
-        // Open the copy and verify it contains the same data
-        let dst_conn = rusqlite::Connection::open(&dst_path).unwrap();
-        dst_conn
-            .execute_batch("PRAGMA foreign_keys = ON;")
+        budgets::create_budget(&conn, "Saved after", "2026-03-01", "2026-03-31", None).unwrap();
+        let saved: i32 = other
+            .query_row("SELECT count(*) FROM budgets", [], |row| row.get(0))
             .unwrap();
-        let count: i32 = dst_conn
-            .query_row("SELECT COUNT(*) FROM budgets", [], |row| row.get(0))
-            .unwrap();
-        assert_eq!(count, 1);
-        let name: String = dst_conn
-            .query_row("SELECT name FROM budgets LIMIT 1", [], |row| row.get(0))
-            .unwrap();
-        assert_eq!(name, "Test Budget");
+        assert_eq!(saved, 2, "another connection sees the new budget");
     }
-
 }

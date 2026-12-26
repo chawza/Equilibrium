@@ -120,3 +120,10 @@ export function formatDate(iso: string, fmt: DateFormat = 'default'): string {
 		default:         return `${SHORT_MONTHS[month]} ${day}, ${year}`;
 	}
 }
+
+/** File name offered for a database backup, e.g. "equilibrium-2026-12-26-0915.db" (local time). */
+export function backupFileName(now: Date = new Date()): string {
+	const pad = (part: number) => String(part).padStart(2, '0');
+	const day = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+	return `equilibrium-${day}-${pad(now.getHours())}${pad(now.getMinutes())}.db`;
+}

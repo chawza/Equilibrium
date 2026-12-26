@@ -30,7 +30,8 @@
 			const result = await commands.takeRestoreStatus();
 			if (result.status === 'ok' && result.data !== null) {
 				if (result.data.ok) {
-					toast.success(result.data.message);
+					// Longer than usual: it names the file with the previous data.
+					toast.success(result.data.message, { duration: 12_000 });
 				} else {
 					toast.error(result.data.message);
 				}

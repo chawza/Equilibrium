@@ -61,15 +61,14 @@ export const commands = {
 	 */
 	importCsv: (groups: CsvImportGroup[]) => typedError<ImportResult, string>(__TAURI_INVOKE("import_csv", { groups })),
 	/**
-	 *  Copy the raw SQLite database file to `dest`.
+	 *  Save a complete copy of the database to `dest`, as one `.db` file.
 	 * 
-	 *  Checkpoints the WAL first so recent writes are flushed into the main file
-	 *  and the backup is complete and consistent.
+	 *  Refuses the live database file itself as the destination.
 	 */
 	copyDb: (dest: string) => typedError<null, string>(__TAURI_INVOKE("copy_db", { dest })),
 	/**
-	 *  Validate a `.db` file as an Equilibrium backup, stage it, then restart the
-	 *  app so the startup handler can swap it in before opening the live connection.
+	 *  Check a `.db` file as an Equilibrium backup, stage a copy of it, then restart
+	 *  the app so the startup handler can swap it in before opening the live connection.
 	 * 
 	 *  Returns `Err` immediately on any validation or I/O failure — no restart
 	 *  occurs and the live database is untouched. On success this function diverges
@@ -77,9 +76,7 @@ export const commands = {
 	 */
 	stageRestore: (src: string) => typedError<null, string>(__TAURI_INVOKE("stage_restore", { src })),
 	/**
-	 *  Check for a pending restore outcome written by the startup handler and
-	 *  consume it (deletes the sentinel file). Returns `Some` exactly once per
-	 *  restore attempt, then `None` on all subsequent calls.
+	 *  Return the outcome of the last restore, once. `None` on all later calls.
 	 * 
 	 *  Call this from the frontend `onMount` to surface a post-restart toast.
 	 */
