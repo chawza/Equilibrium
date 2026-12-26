@@ -86,7 +86,7 @@ Three display states controlled by whether content exists and whether the user h
 - **Empty:** faint "Add a note" inline button (note icon, 13px muted text). Click → enters edit mode.
 - **Collapsed:** single-line summary row — note icon + first line of text (truncated, ellipsis) + chevron-down indicator. Click → expands.
 - **Expanded:** "Notes" collapse button + Edit button, rendered markdown content (click to edit).
-- **Edit mode:** left border rail (`2px solid hsl(var(--border))`, `padding-left: 14px`), auto-resizing textarea, hint text "Markdown · Esc or Save to render", and a Save button (`mousedown` commits to avoid blur race). Esc discards the changes.
+- **Edit mode:** left border rail (`2px solid hsl(var(--border))`, `padding-left: 14px`), auto-resizing textarea, hint text "Markdown · Esc or Save to render", and a Save button (`mousedown` commits to avoid blur race). Esc saves too. A rejected note keeps the editor open with the reason in place of the hint, and leaving the page saves the note first.
 - Supports: `#/##/###` headings, `- / * / +` bullet lists, `1. 2.` ordered lists, `>` blockquote, `**bold**`, `*italic*`, `` `code` ``, `[text](url)` links, `---` separator.
 
 **T-Account layout:**

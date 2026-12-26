@@ -1,0 +1,118 @@
+# fixture: 36-unsaved-edits.sql
+# url: /budget/1
+# dbcheck: Groceries and snacks|SELECT label FROM records WHERE id = 1
+# dbcheck: 1|SELECT COUNT(*) FROM record_tags WHERE record_id = 1
+# A record edit survives a blank amount and opening another record; Cancel keeps its tags.
+
+[scenario]
+name = "37 record edits are not lost"
+fail_fast = true
+
+[[step]]
+name = "open Groceries"
+action = "click"
+target = '.text-card-title'
+
+[[step]]
+name = "editor open"
+action = "wait"
+selector = 'input[placeholder="Label"]'
+timeout_ms = 5000
+
+[[step]]
+name = "remove its tag"
+action = "click"
+target = '[aria-label="Remove tag"]'
+
+[[step]]
+name = "cancel"
+action = "click"
+target = '[aria-label="Cancel edit"]'
+
+[[step]]
+name = "editor closed"
+action = "wait"
+selector = 'input[placeholder="Label"]'
+gone = true
+timeout_ms = 5000
+
+[[step]]
+name = "tag is still there"
+action = "eval"
+script = '''
+if (!document.querySelector('[data-tag-name="food"]')) throw new Error('tag was removed by a cancelled edit');
+'ok'
+'''
+
+[[step]]
+name = "open Groceries again"
+action = "click"
+target = '.text-card-title'
+
+[[step]]
+name = "editor open again"
+action = "wait"
+selector = 'input[placeholder="Label"]'
+timeout_ms = 5000
+
+[[step]]
+name = "change the label and blank the amount"
+action = "eval"
+script = '''
+var set = function (el, value) {
+  var proto = el.tagName === 'TEXTAREA' ? HTMLTextAreaElement : HTMLInputElement;
+  Object.getOwnPropertyDescriptor(proto.prototype, 'value').set.call(el, value);
+  el.dispatchEvent(new Event('input', { bubbles: true }));
+};
+set(document.querySelector('input[placeholder="Label"]'), 'Groceries and snacks');
+set(document.querySelector('input[inputmode="numeric"]'), '');
+'ok'
+'''
+
+[[step]]
+name = "save"
+action = "click"
+target = '[aria-label="Save record"]'
+
+[[step]]
+name = "reason shown"
+action = "wait"
+selector = '[role="alert"]'
+timeout_ms = 5000
+
+[[step]]
+name = "label is still in the editor"
+action = "eval"
+script = '''
+if (document.querySelector('input[placeholder="Label"]').value !== 'Groceries and snacks') throw new Error('label edit lost');
+'ok'
+'''
+
+[[step]]
+name = "enter an amount and open Rent"
+action = "eval"
+script = '''
+var set = function (el, value) {
+  var proto = el.tagName === 'TEXTAREA' ? HTMLTextAreaElement : HTMLInputElement;
+  Object.getOwnPropertyDescriptor(proto.prototype, 'value').set.call(el, value);
+  el.dispatchEvent(new Event('input', { bubbles: true }));
+};
+set(document.querySelector('input[inputmode="numeric"]'), '600000');
+[...document.querySelectorAll('.text-card-title')].find(function (el) { return el.textContent.trim() === 'Rent'; }).click();
+'ok'
+'''
+
+[[step]]
+name = "Rent is open, below the closed Groceries row"
+action = "wait"
+selector = 'div:has(> div > .text-card-title) + div input[placeholder="Label"]'
+timeout_ms = 5000
+
+[[step]]
+name = "Groceries edit was saved"
+action = "eval"
+script = '''
+if (document.querySelector('input[placeholder="Label"]').value !== 'Rent') throw new Error('Rent is not open');
+if (!document.querySelector('main').textContent.includes('Groceries and snacks')) throw new Error('Groceries edit lost');
+'ok'
+'''

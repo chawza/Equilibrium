@@ -6,7 +6,9 @@
 	import TagEditor from './TagEditor.svelte';
 	import ConfirmPopover from './ConfirmPopover.svelte';
 	import { commands } from '$lib/bindings';
+	import { tagsStore } from '$lib/stores/tags.svelte';
 	import { formatCurrency, parseAmount, groupDigits } from '$lib/utils/format';
+	import { registerOpenEdit, singleFlight } from '$lib/utils/open-edits';
 	import type { Record as BudgetRec, RecordType, Tag } from '$lib/types';
 
 	interface SavePayload {
@@ -14,6 +16,7 @@
 		label: string;
 		amount: number;
 		notes: string | null;
+		tagIds: number[];
 	}
 
 	interface Props {
@@ -24,9 +27,9 @@
 		isDraft?: boolean;
 		onstartedit: () => void;
 		onstopedit: () => void;
-		onsave: (payload: SavePayload) => void;
+		/** Persists the record and its tags. Rejects with the reason when it can't be saved. */
+		onsave: (payload: SavePayload) => Promise<void>;
 		ondelete: () => void;
-		onsettags: (tagIds: number[]) => void;
 		/** Tag ids currently used as the budget's tag filter. */
 		activeTagIds?: number[];
 		/** Clicking a tag badge in view mode toggles it as a filter. */
@@ -34,7 +37,7 @@
 	}
 
 	let {
-		record, type, editing, isDraft = false, onstartedit, onstopedit, onsave, ondelete, onsettags,
+		record, type, editing, isDraft = false, onstartedit, onstopedit, onsave, ondelete,
 		activeTagIds = [], ontoggletag
 	}: Props = $props();
 
@@ -43,6 +46,10 @@
 	let editAmount = $state(record.amount > 0 ? groupDigits(String(record.amount)) : '');
 	let editEmoji = $state(record.emoji);
 	let editNotes = $state(record.notes ?? '');
+	let editTags = $state<Tag[]>(record.tags);
+	let saveError = $state('');
+	let labelInvalid = $state(false);
+	let amountInvalid = $state(false);
 	let showEmojiPicker = $state(false);
 	let hovered = $state(false);
 
@@ -54,7 +61,7 @@
 
 	// Sync edit state only when ENTERING edit mode (editing: false → true).
 	// Wrap the body in untrack so changes to `record` while already editing
-	// (e.g. tag updates via setRecordTags) don't re-fire and reset the user's draft.
+	// don't re-fire and reset the user's draft.
 	$effect(() => {
 		if (editing) {
 			untrack(() => {
@@ -62,6 +69,8 @@
 				editAmount = record.amount > 0 ? groupDigits(String(record.amount)) : '';
 				editEmoji = record.emoji;
 				editNotes = record.notes ?? '';
+				editTags = record.tags;
+				clearErrors();
 				showEmojiPicker = false;
 				manualEmoji = !isDraft;
 				suggestedEmoji = record.emoji;
@@ -85,23 +94,75 @@
 		return () => clearTimeout(timer);
 	});
 
-	async function handleSave() {
+	// While the row is open, the page can save it before closing it.
+	$effect(() => {
+		if (editing) return registerOpenEdit('record', handleSave);
+	});
+
+	function clearErrors() {
+		saveError = '';
+		labelInvalid = false;
+		amountInvalid = false;
+	}
+
+	function hasChanges(): boolean {
+		const editTagIds = editTags.map((tag) => tag.id);
+		return (
+			editLabel.trim() !== record.label ||
+			parseAmount(editAmount) !== record.amount ||
+			(editNotes.trim() || null) !== (record.notes ?? null) ||
+			(manualEmoji && editEmoji !== record.emoji) ||
+			editTagIds.length !== record.tags.length ||
+			record.tags.some((tag) => !editTagIds.includes(tag.id))
+		);
+	}
+
+	/**
+	 * Save and close, or just close when nothing changed (e.g. an untouched new record).
+	 * If the record is invalid or rejected, the row stays open with the edits in it.
+	 */
+	const handleSave = singleFlight(async () => {
+		clearErrors();
+		if (!hasChanges()) {
+			onstopedit();
+			return true;
+		}
 		const amount = parseAmount(editAmount);
-		if (editLabel.trim() && amount > 0) {
+		labelInvalid = !editLabel.trim();
+		amountInvalid = amount <= 0;
+		if (labelInvalid || amountInvalid) {
+			saveError = labelInvalid && amountInvalid
+				? 'Enter a label and an amount above 0.'
+				: labelInvalid ? 'Enter a label.' : 'Enter an amount above 0.';
+			return false;
+		}
+		try {
 			let emoji = editEmoji;
 			if (!manualEmoji) {
 				// No manual pick — get the authoritative backend suggestion.
 				await refreshSuggestion();
 				emoji = suggestedEmoji;
 			}
-			onsave({
+			await onsave({
 				emoji,
 				label: editLabel.trim(),
 				amount,
 				notes: editNotes.trim() || null,
+				tagIds: editTags.map((tag) => tag.id),
 			});
+		} catch (e) {
+			saveError = `Not saved: ${e instanceof Error ? e.message : String(e)}`;
+			return false;
 		}
 		onstopedit();
+		return true;
+	});
+
+	function handleTagsChange(tagIds: number[]) {
+		const knownTags = [...editTags, ...tagsStore.list] as Tag[];
+		editTags = tagIds
+			.map((tagId) => knownTags.find((tag) => tag.id === tagId))
+			.filter((tag): tag is Tag => !!tag);
 	}
 
 	function handleKeyDown(e: KeyboardEvent) {
@@ -171,14 +232,15 @@
 					placeholder="Label"
 					oninput={(e) => handleLabelChange((e.currentTarget as HTMLInputElement).value)}
 					onkeydown={handleKeyDown}
+					aria-invalid={labelInvalid}
 					style="
 						width: 100%; height: 34px; padding: 0 10px; font-size: 14px;
-						border: 1px solid hsl(var(--input)); border-radius: var(--radius);
+						border: 1px solid {labelInvalid ? 'hsl(var(--destructive))' : 'hsl(var(--input))'}; border-radius: var(--radius);
 						background: hsl(var(--background)); color: hsl(var(--foreground));
 						outline: none; transition: border-color 0.15s; box-sizing: border-box;
 					"
 					onfocus={(e) => { (e.currentTarget as HTMLElement).style.borderColor = 'hsl(var(--ring))'; }}
-					onblur={(e) => { (e.currentTarget as HTMLElement).style.borderColor = 'hsl(var(--input))'; }}
+					onblur={(e) => { (e.currentTarget as HTMLElement).style.borderColor = labelInvalid ? 'hsl(var(--destructive))' : 'hsl(var(--input))'; }}
 				/>
 			</div>
 
@@ -198,15 +260,16 @@
 					placeholder="0"
 					oninput={handleAmountInput}
 					onkeydown={handleKeyDown}
+					aria-invalid={amountInvalid}
 					style="
 						width: 100%; height: 34px; padding: 0 10px 0 32px; font-size: 14px;
 						font-variant-numeric: tabular-nums; text-align: right;
-						border: 1px solid hsl(var(--input)); border-radius: var(--radius);
+						border: 1px solid {amountInvalid ? 'hsl(var(--destructive))' : 'hsl(var(--input))'}; border-radius: var(--radius);
 						background: hsl(var(--background)); color: hsl(var(--foreground));
 						outline: none; transition: border-color 0.15s; box-sizing: border-box;
 					"
 					onfocus={(e) => { (e.currentTarget as HTMLElement).style.borderColor = 'hsl(var(--ring))'; }}
-					onblur={(e) => { (e.currentTarget as HTMLElement).style.borderColor = 'hsl(var(--input))'; }}
+					onblur={(e) => { (e.currentTarget as HTMLElement).style.borderColor = amountInvalid ? 'hsl(var(--destructive))' : 'hsl(var(--input))'; }}
 				/>
 			</div>
 		</div>
@@ -228,12 +291,18 @@
 			onblur={(e) => { (e.currentTarget as HTMLElement).style.borderColor = 'hsl(var(--input))'; }}
 		/>
 
+		{#if saveError}
+			<p role="alert" style="font-size: 12px; color: hsl(var(--destructive)); margin: 0; padding-left: 40px;">
+				{saveError}
+			</p>
+		{/if}
+
 		<!-- Row 3: tag editor + actions -->
 		<div style="display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; padding-left: 40px;">
 			<TagEditor
-				tags={record.tags}
+				tags={editTags}
 				align={type === 'outflow' ? 'right' : 'left'}
-				onchange={(tagIds) => onsettags(tagIds)}
+				onchange={handleTagsChange}
 			/>
 			<div style="display: flex; gap: 4px; flex-shrink: 0;">
 				<button

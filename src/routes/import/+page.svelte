@@ -5,6 +5,7 @@
 	import { budgetsStore } from '$lib/stores/budgets.svelte';
 	import { tagsStore } from '$lib/stores/tags.svelte';
 	import { formatCurrency } from '$lib/utils/format';
+	import { applyPreviewChoices, previewRowKey } from '$lib/utils/csv-import';
 	import { toast } from 'svelte-sonner';
 	import {
 		ArrowLeft,
@@ -123,17 +124,7 @@
 		try {
 			importing = true;
 			// Build the payload: only accepted records, with effective types applied.
-			const groups: CsvImportGroup[] = preview.groups
-				.map((group, gi) => {
-					const records = group.records
-						.filter((_, ri) => !declined[`${gi}-${ri}`])
-						.map((record, ri) => {
-							const effType = typeOverride[`${gi}-${ri}`] ?? record.type;
-							return { ...record, type: effType };
-						});
-					return { ...group, records };
-				})
-				.filter((g) => g.records.length > 0);
+			const groups: CsvImportGroup[] = applyPreviewChoices(preview.groups, declined, typeOverride);
 
 			const result = unwrap(await csvCommands.importCsv(groups));
 			await budgetsStore.load();
@@ -372,7 +363,7 @@
 
 						<!-- Records -->
 						{#each group.records as record, ri}
-							{@const key = `${gi}-${ri}`}
+							{@const key = previewRowKey(gi, ri)}
 							{@const effType = typeOverride[key] ?? record.type}
 							{@const accepted = !declined[key]}
 							{@const isLast = ri === group.records.length - 1}

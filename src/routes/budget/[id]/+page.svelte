@@ -1,7 +1,7 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, tick } from 'svelte';
 	import { page } from '$app/stores';
-	import { goto } from '$app/navigation';
+	import { beforeNavigate, goto } from '$app/navigation';
 	import { ChevronLeft, Pencil, Check, X, Calendar, Trash2, Plus, Upload, ArrowRight } from '@lucide/svelte';
 	import { toast } from 'svelte-sonner';
 	import { budgetsStore } from '$lib/stores/budgets.svelte';
@@ -13,6 +13,7 @@
 	import BudgetTagSummary from '$lib/components/BudgetTagSummary.svelte';
 	import BudgetNotes from '$lib/components/BudgetNotes.svelte';
 	import BudgetTagFilterBar from '$lib/components/BudgetTagFilterBar.svelte';
+	import { hasOpenEdits, saveOpenEdits } from '$lib/utils/open-edits';
 	import { matchesTagFilter, toggleTagId, countDistinctTags } from '$lib/utils/tag-filter';
 	import { formatCurrency, formatDate, shouldAutoActivate } from '$lib/utils/format';
 	import { dateFormatStore } from '$lib/stores/dateformat.svelte';
@@ -93,7 +94,6 @@
 
 	// Local-only draft row — not persisted until the user saves.
 	let draftType = $state<RecordType | null>(null);
-	let draftTags = $state<Tag[]>([]);
 	let draftRecord = $derived<BudgetRec | null>(
 		draftType
 			? {
@@ -105,14 +105,27 @@
 					amount: 0,
 					notes: undefined,
 					isAdjustment: false,
-					tags: draftTags
+					tags: []
 				}
 			: null
 	);
 
-	function handleAdd(type: RecordType) {
+	/** Save the open record before another one opens. False if it has to stay open. */
+	async function closeOpenRecord(): Promise<boolean> {
+		if (editingId === null) return true;
+		if (!(await saveOpenEdits('record'))) return false;
+		// Let the closed row unmount, so a new draft doesn't inherit its fields.
+		await tick();
+		return true;
+	}
+
+	async function handleStartEdit(id: number) {
+		if (await closeOpenRecord()) editingId = id;
+	}
+
+	async function handleAdd(type: RecordType) {
+		if (!(await closeOpenRecord())) return;
 		draftType = type;
-		draftTags = [];
 		editingId = DRAFT_ID;
 	}
 
@@ -121,30 +134,50 @@
 		editingId = null;
 	}
 
-	async function handleSave(id: number, payload: { emoji: string; label: string; amount: number; notes: string | null }) {
-		try {
-			if (id === DRAFT_ID) {
-				// Persist the draft for the first time.
-				const rec = await budgetsStore.addRecord(
-					budgetId,
-					draftType!,
-					payload.emoji,
-					payload.label,
-					payload.amount,
-					payload.notes
-				);
-				if (draftTags.length) {
-					await budgetsStore.setRecordTags(rec.id, draftTags.map((t) => t.id));
-				}
-				draftType = null;
-				editingId = null;
-				return;
+	/** Persist a record row. Rejections reach the row, which stays open and shows the reason. */
+	async function handleSave(
+		id: number,
+		payload: { emoji: string; label: string; amount: number; notes: string | null; tagIds: number[] }
+	) {
+		if (id === DRAFT_ID) {
+			const created = await budgetsStore.addRecord(
+				budgetId,
+				draftType!,
+				payload.emoji,
+				payload.label,
+				payload.amount,
+				payload.notes
+			);
+			if (!payload.tagIds.length) return;
+			try {
+				await budgetsStore.setRecordTags(created.id, payload.tagIds);
+			} catch (e) {
+				// The record exists now, so don't keep the draft open: saving it again would add a copy.
+				toast.error(`Record saved without its tags: ${e instanceof Error ? e.message : String(e)}`);
 			}
-			await budgetsStore.editRecord(id, payload.emoji, payload.label, payload.amount, payload.notes);
-		} catch (e) {
-			toast.error(`Failed to save record: ${e instanceof Error ? e.message : String(e)}`);
+			return;
 		}
+		await budgetsStore.editRecord(id, payload.emoji, payload.label, payload.amount, payload.notes);
+		const savedTagIds = budgetsStore.current?.records.find((record) => record.id === id)?.tags.map((tag) => tag.id) ?? [];
+		const tagsChanged =
+			savedTagIds.length !== payload.tagIds.length || savedTagIds.some((tagId) => !payload.tagIds.includes(tagId));
+		if (tagsChanged) await budgetsStore.setRecordTags(id, payload.tagIds);
 	}
+
+	// ── Leaving the page ───────────────────────────────────────────────────────
+	// Save the open note or record first. If one can't be saved, stay on the page.
+	beforeNavigate((navigation) => {
+		const target = navigation.to?.url;
+		if (!target || navigation.willUnload || !hasOpenEdits()) return;
+		if (target.pathname === $page.url.pathname) return;
+		navigation.cancel();
+		saveOpenEdits().then(async (allSaved) => {
+			if (!allSaved) return;
+			// Let the closed editors unregister, or this navigation would be held too.
+			await tick();
+			await goto(target);
+		});
+	});
 
 	async function handleDelete(id: number) {
 		try {
@@ -153,21 +186,6 @@
 			toast.success('Record deleted');
 		} catch (e) {
 			toast.error(`Failed to delete record: ${e instanceof Error ? e.message : String(e)}`);
-		}
-	}
-
-	async function handleSetTags(recordId: number, tagIds: number[]) {
-		if (recordId === DRAFT_ID) {
-			// Buffer tags locally — the draft hasn't been persisted yet.
-			draftTags = tagIds
-				.map((tid) => tagsStore.list.find((t) => t.id === tid))
-				.filter(Boolean) as Tag[];
-			return;
-		}
-		try {
-			await budgetsStore.setRecordTags(recordId, tagIds);
-		} catch (e) {
-			toast.error(`Failed to update tags: ${e instanceof Error ? e.message : String(e)}`);
 		}
 	}
 
@@ -278,6 +296,8 @@
 		try {
 			await budgetsStore.delete(budget.id);
 			toast.success('Budget deleted');
+			// Let open editors unmount: there is no budget left to save them to.
+			await tick();
 			await goto('/');
 		} catch (e) {
 			toast.error(`Failed to delete budget: ${e instanceof Error ? e.message : String(e)}`);
@@ -476,7 +496,7 @@
 		<div style="padding-left: 44px; margin-bottom: 28px;">
 			<BudgetNotes
 				value={budget.notes ?? ''}
-				onChange={(notes) => budgetsStore.saveNotes(notes)}
+				onsave={(notes) => budgetsStore.saveNotes(notes)}
 			/>
 		</div>
 
@@ -505,11 +525,10 @@
 					ontoggletag={handleToggleTag}
 					{editingId}
 					draftRecord={draftType === 'inflow' ? draftRecord : null}
-					onstartedit={(id) => (editingId = id)}
+					onstartedit={handleStartEdit}
 					onstopedit={handleStopEdit}
 					onsave={handleSave}
 					ondelete={handleDelete}
-					onsettags={handleSetTags}
 					onadd={() => handleAdd('inflow')}
 				/>
 			</div>
@@ -529,11 +548,10 @@
 					ontoggletag={handleToggleTag}
 					{editingId}
 					draftRecord={draftType === 'outflow' ? draftRecord : null}
-					onstartedit={(id) => (editingId = id)}
+					onstartedit={handleStartEdit}
 					onstopedit={handleStopEdit}
 					onsave={handleSave}
 					ondelete={handleDelete}
-					onsettags={handleSetTags}
 					onadd={() => handleAdd('outflow')}
 				/>
 			</div>

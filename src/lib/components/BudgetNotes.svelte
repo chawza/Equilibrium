@@ -1,24 +1,33 @@
 <script lang="ts">
 	import { StickyNote, Check, ChevronDown, ChevronUp, Pencil } from '@lucide/svelte';
+	import { untrack } from 'svelte';
 	import { renderMarkdown, notePreview } from '$lib/utils/markdown';
+	import { registerOpenEdit, singleFlight } from '$lib/utils/open-edits';
 
 	interface Props {
 		value: string;
-		onChange: (notes: string) => void;
+		/** Persists the note. Rejects with the reason when it can't be saved. */
+		onsave: (notes: string) => Promise<void>;
 	}
 
-	let { value, onChange }: Props = $props();
+	let { value, onsave }: Props = $props();
 
 	let editing = $state(false);
 	let expanded = $state(false);
 	let draft = $state(value);
+	let saveError = $state('');
 	let textarea: HTMLTextAreaElement | undefined = $state();
 
-	// Keep draft in sync if value changes externally (e.g., on first load).
+	// Keep draft in sync if value changes externally (e.g., on first load),
+	// but never replace text the user is still editing.
 	$effect(() => {
-		// Read value inside the effect body so Svelte tracks it reactively.
-		const v = value;
-		draft = v;
+		const savedNote = value;
+		if (!untrack(() => editing)) draft = savedNote;
+	});
+
+	// While the editor is open, the page can save it before leaving.
+	$effect(() => {
+		if (editing) return registerOpenEdit('note', commit);
 	});
 
 	// Auto-collapse when content is cleared.
@@ -38,23 +47,30 @@
 	});
 
 	function startEdit() {
+		saveError = '';
 		expanded = true;
 		editing = true;
 	}
 
-	function commit() {
-		editing = false;
+	/** Save and close. If the note is rejected, the editor stays open with the text in it. */
+	const commit = singleFlight(async () => {
 		const next = draft;
-		if (next !== value) onChange(next);
+		try {
+			if (next !== value) await onsave(next);
+		} catch (e) {
+			saveError = e instanceof Error ? e.message : String(e);
+			return false;
+		}
+		// Text typed while the save was running still needs saving.
+		if (draft !== next) return false;
+		saveError = '';
+		editing = false;
 		expanded = next.trim().length > 0;
-	}
+		return true;
+	});
 
 	function onKeydown(e: KeyboardEvent) {
-		if (e.key === 'Escape') {
-			draft = value; // discard changes
-			editing = false;
-			expanded = value.trim().length > 0;
-		}
+		if (e.key === 'Escape') commit();
 	}
 
 	function autoGrow(e: Event) {
@@ -83,7 +99,11 @@
 		style="min-height: 96px;"
 	></textarea>
 	<div class="mt-2 flex items-center gap-2.5">
-		<span class="mr-auto text-[11px] text-muted-foreground">Markdown · Esc or Save to render</span>
+		{#if saveError}
+			<span class="mr-auto text-xs text-destructive" role="alert">Note not saved: {saveError}</span>
+		{:else}
+			<span class="mr-auto text-[11px] text-muted-foreground">Markdown · Esc or Save to render</span>
+		{/if}
 		<button
 			onmousedown={(e) => { e.preventDefault(); commit(); }}
 			class="inline-flex items-center gap-1.5 rounded-md bg-primary px-2.5 py-1 text-xs font-medium text-primary-foreground transition-opacity hover:opacity-90"
