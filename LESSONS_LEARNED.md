@@ -92,6 +92,13 @@ let id = conn.last_insert_rowid() as i32;
 let count: i32 = row.get(0)?;
 ```
 
+**Exception: totals.** A sum of amounts can pass `i32::MAX` (about Rp 2.1 billion), and `as i32` then silently wraps to a wrong or negative number. Keep sums as `i64` and export them as a TypeScript `number`:
+
+```rust
+#[specta(type = specta_typescript::Number)]
+pub total_inflow: i64,
+```
+
 ---
 
 ## Tauri commands returning `Result<T, E>` require `E: specta::Type`

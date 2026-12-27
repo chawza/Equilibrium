@@ -89,7 +89,7 @@ See `TAURI_PILOT.md` for the known macOS full-window screenshot issue and scenar
 4.  Run `npm run tauri dev` → tauri-specta regenerates `src/lib/bindings.ts`.
 5.  Consume via `import { commands } from '$lib/ipc'` (never from `bindings.ts` directly).
 6.  Unwrap the specta Result in the store with the local `unwrap<T>()` helper: `{status:'ok',data} | {status:'error',error}`.
-7.  **Constraint (LESSONS_LEARNED #7):** specta forbids `i64/u64/i128/u128` — use `i32`/`u32`, cast at SQLite boundary.
+7.  **Constraint (LESSONS_LEARNED #7):** specta forbids `i64/u64/i128/u128` — use `i32`/`u32`, cast at SQLite boundary. Totals are the exception: keep them `i64` with `#[specta(type = specta_typescript::Number)]`, because a sum can pass `i32::MAX`.
 
 ---
 
