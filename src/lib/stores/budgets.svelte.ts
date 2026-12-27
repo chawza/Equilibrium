@@ -1,5 +1,6 @@
 import { commands, type BudgetDetail, type BudgetRecord, type BudgetSummary as BindingsSummary } from '$lib/bindings';
 import type { Budget, BudgetSummary, Record as BudgetRec, Tag } from '$lib/types';
+import { columnProgress } from '$lib/utils/done-records';
 import { unwrap } from '$lib/utils/ipc';
 
 // Re-export types consumers need
@@ -26,7 +27,20 @@ function asRecord(entry: BudgetRecord): BudgetRec {
 		amount: entry.amount,
 		notes: entry.notes ?? undefined,
 		isAdjustment: entry.isAdjustment,
+		isDone: entry.isDone,
 		tags: entry.tags as Tag[],
+	};
+}
+
+/** The totals a list entry shows, from the budget's records. Matches `list_budgets` in Rust. */
+function summaryTotals(records: readonly BudgetRec[]) {
+	const inflow = columnProgress(records.filter((record) => record.type === 'inflow'));
+	const outflow = columnProgress(records.filter((record) => record.type === 'outflow'));
+	return {
+		totalInflow: inflow.total,
+		totalOutflow: outflow.total,
+		openOutflowCount: outflow.openCount,
+		openOutflow: outflow.openTotal,
 	};
 }
 
@@ -71,14 +85,8 @@ class BudgetsStore {
 	private _syncSummaryTotals() {
 		if (!this.current) return;
 		const { id, records } = this.current;
-		let totalInflow = 0;
-		let totalOutflow = 0;
-		for (const rec of records) {
-			if (rec.type === 'inflow') totalInflow += rec.amount;
-			else totalOutflow += rec.amount;
-		}
 		this.list = this.list.map((budget) =>
-			budget.id === id ? { ...budget, totalInflow, totalOutflow } : budget
+			budget.id === id ? { ...budget, ...summaryTotals(records) } : budget
 		);
 	}
 
@@ -92,8 +100,7 @@ class BudgetsStore {
 			endDate: detail.endDate,
 			status: detail.status,
 			createdAt: detail.createdAt,
-			totalInflow: 0,
-			totalOutflow: 0,
+			...summaryTotals([]),
 		};
 		this.list = [summary, ...this.list];
 		return detail;
@@ -109,13 +116,6 @@ class BudgetsStore {
 		endDate: string,
 	): Promise<Budget> {
 		const detail = asBudget(unwrap(await commands.duplicateBudget(sourceId, name, startDate, endDate)));
-		// Compute totals from the returned detail's records (clone has records from the start).
-		let totalInflow = 0;
-		let totalOutflow = 0;
-		for (const rec of detail.records) {
-			if (rec.type === 'inflow') totalInflow += rec.amount;
-			else totalOutflow += rec.amount;
-		}
 		const summary: BudgetSummary = {
 			id: detail.id,
 			name: detail.name,
@@ -123,8 +123,7 @@ class BudgetsStore {
 			endDate: detail.endDate,
 			status: detail.status,
 			createdAt: detail.createdAt,
-			totalInflow,
-			totalOutflow,
+			...summaryTotals(detail.records),
 		};
 		this.list = [summary, ...this.list];
 		return detail;
@@ -238,6 +237,12 @@ class BudgetsStore {
 			...this.current,
 			records: this.current.records.filter((record) => record.id !== id),
 		};
+		this._syncSummaryTotals();
+	}
+
+	async setRecordDone(recordId: number, isDone: boolean): Promise<void> {
+		const rec = asRecord(unwrap(await commands.setRecordDone(recordId, isDone)));
+		this._replaceRecord(rec);
 		this._syncSummaryTotals();
 	}
 

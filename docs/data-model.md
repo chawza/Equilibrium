@@ -24,6 +24,7 @@ CREATE TABLE records (
   amount     INTEGER NOT NULL DEFAULT 0,  -- whole Rupiah, no decimals
   notes      TEXT,                  -- optional freeform note per record
   is_adjustment INTEGER NOT NULL DEFAULT 0,  -- 1 = late/retroactive entry
+  is_done INTEGER NOT NULL DEFAULT 0,        -- 1 = money sent or received
   created_at TEXT    NOT NULL DEFAULT (datetime('now'))
 );
 
@@ -50,6 +51,8 @@ Versioned runner in `src-tauri/src/db/migrations.rs` (idempotent, applied on eve
 | 1 | `base_schema` | All four tables |
 | 2 | `records_is_adjustment` | `records.is_adjustment INTEGER NOT NULL DEFAULT 0` |
 | 3 | `budgets_notes` | `budgets.notes TEXT` |
+| 4 | `remove_review_status` | Moves budgets in the removed `review` status to `active` |
+| 5 | `records_is_done` | `records.is_done INTEGER NOT NULL DEFAULT 0` |
 
 When adding new migrations: append to `MIGRATIONS` list in `migrations.rs`, never renumber, guard with `PRAGMA table_info` or `IF NOT EXISTS`.
 
@@ -86,6 +89,7 @@ interface Record {
   amount: number;      // integer Rupiah, no decimals
   notes?: string;
   isAdjustment: boolean;  // true = late/retroactive entry (amber left rail in UI)
+  isDone: boolean;        // ticked once the money was sent or received; shown while the budget is active
   tags: Tag[];            // eager-loaded via record_tags
 }
 
@@ -138,6 +142,7 @@ create_record(budgetId, type, emoji, label, amount, notes|null)    → BudgetRec
 update_record(id, emoji, label, amount, notes|null)                → BudgetRecord
 delete_record(id)
 set_record_tags(recordId, tagIds[])                                → BudgetRecord
+set_record_done(recordId, isDone)                                  → BudgetRecord
 ```
 
 **Tags**
@@ -177,9 +182,9 @@ reset_all_data()                                  -- permanently delete everythi
 
 **CSV column layouts — export vs import template are different:**
 
-Full export (`export_csv`) — 13 columns, one row per record and one for each budget without records:
+Full export (`export_csv`) — 14 columns, one row per record and one for each budget without records:
 ```
-budget, budget_start, budget_end, type, emoji, label, amount, tags, notes, is_adjustment, budget_status, budget_notes, budget_id
+budget, budget_start, budget_end, type, emoji, label, amount, tags, notes, is_adjustment, budget_status, budget_notes, budget_id, is_done
 ```
 
 Import template (`export_csv_template`) — the first 9 columns; the rest are optional on import:
@@ -195,6 +200,7 @@ Notes:
 - `budget_status` — `plan` | `active` | `closed`; a new budget without it starts as `plan`
 - `budget_notes` — written on the budget's first row only
 - `budget_id` — tells budgets with the same name apart within one file. It is not the id the budget gets on import
+- `is_done` — `true` | `false`; empty or missing (older exports) means not done
 - Tag colors and creation times are not in the CSV. Use a database backup for a complete copy
 
 Which budget a group goes into:
@@ -203,7 +209,7 @@ Which budget a group goes into:
 - An existing budget keeps its own status and note
 
 **CSV import types**:
-- `CsvImportRecord` — `{ emoji, label, type, amount, tags: string[], notes, isAdjustment }`
+- `CsvImportRecord` — `{ emoji, label, type, amount, tags: string[], notes, isAdjustment, isDone }`
 - `CsvImportGroup` — `{ budget, isNew, existingBudgetId, startDate, endDate, status, notes, records }`
 - `CsvImportPreview` — `{ groups, errors: string[] }` (errors = skipped rows with reasons)
 - `ImportResult` — `{ budgetsCreated, recordsImported }`

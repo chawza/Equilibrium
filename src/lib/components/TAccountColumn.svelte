@@ -2,6 +2,7 @@
 	import { Plus } from '@lucide/svelte';
 	import RecordRow from './RecordRow.svelte';
 	import { formatCurrency } from '$lib/utils/format';
+	import type { ColumnProgress } from '$lib/utils/done-records';
 	import type { Record as BudgetRec, RecordType, Tag } from '$lib/types';
 
 	interface SavePayload {
@@ -30,15 +31,22 @@
 		fullTotal?: number;
 		/** Active filter tag names, for the "no records match" message. */
 		filterTagNames?: string[];
+		/** What is done and what is left. Left out when the budget is not active: no ticks then. */
+		progress?: ColumnProgress;
+		/** Marks a record done, or undoes that. */
+		ontoggledone?: (record: BudgetRec) => void;
 	}
 
 	let {
 		type, records, total, editingId, draftRecord = null, onstartedit, onstopedit, onsave, ondelete, onadd,
-		activeTagIds = [], ontoggletag, fullTotal = total, filterTagNames = []
+		activeTagIds = [], ontoggletag, fullTotal = total, filterTagNames = [], progress, ontoggledone
 	}: Props = $props();
 
 	let filtering = $derived(activeTagIds.length > 0);
 	let noMatchMessage = $derived(`No ${type} carries ${filterTagNames.map((name) => `"${name}"`).join(' and ')}`);
+
+	// Records exist, but the "Not done" filter hides them all.
+	let allDone = $derived(!!progress && progress.count > 0 && progress.openCount === 0);
 
 	let isInflow = $derived(type === 'inflow');
 	let accentColor = $derived(isInflow ? 'hsl(var(--inflow))' : 'hsl(var(--outflow))');
@@ -96,6 +104,7 @@
 				{onstopedit}
 				onsave={(payload) => onsave(record.id, payload)}
 				ondelete={() => ondelete(record.id)}
+				ontoggledone={progress && ontoggledone ? () => ontoggledone(record) : undefined}
 			/>
 		{/each}
 		{#if draftRecord}
@@ -110,7 +119,11 @@
 				ondelete={onstopedit}
 			/>
 		{/if}
-		{#if filtering && records.length === 0 && !draftRecord}
+		{#if allDone && records.length === 0 && !draftRecord}
+			<div class="text-caption" style="padding: 14px 12px; text-align: center;">
+				Everything is {isInflow ? 'received' : 'sent'}.
+			</div>
+		{:else if filtering && records.length === 0 && !draftRecord}
 			<div
 				data-e2e="t-account-filter-empty"
 				style="
@@ -195,4 +208,26 @@
 			{/if}
 		</span>
 	</div>
+
+	<!-- Done count and what is left -->
+	{#if progress && progress.count > 0}
+		<div
+			data-e2e="t-account-progress"
+			style="
+				display: flex; align-items: baseline; justify-content: space-between; gap: 8px;
+				padding: 0 12px; margin-top: 4px; font-size: 12px; font-variant-numeric: tabular-nums;
+			"
+		>
+			<span style="color: hsl(var(--muted-foreground));">
+				{progress.count - progress.openCount} of {progress.count} done
+			</span>
+			<span style="font-weight: 500;">
+				{#if allDone}
+					All {isInflow ? 'received' : 'sent'}
+				{:else}
+					{formatCurrency(progress.openTotal)} left to {isInflow ? 'receive' : 'send'}
+				{/if}
+			</span>
+		</div>
+	{/if}
 </div>

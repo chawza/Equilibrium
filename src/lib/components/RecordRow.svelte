@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import { X, Check, Trash2 } from '@lucide/svelte';
+	import { X, Check, Trash2, Undo2 } from '@lucide/svelte';
 	import EmojiGrid from './EmojiGrid.svelte';
 	import TagBadge from './TagBadge.svelte';
 	import TagEditor from './TagEditor.svelte';
@@ -34,12 +34,16 @@
 		activeTagIds?: number[];
 		/** Clicking a tag badge in view mode toggles it as a filter. */
 		ontoggletag?: (tagId: number) => void;
+		/** Marks the record done, or undoes that. Left out when the budget is not active. */
+		ontoggledone?: () => void;
 	}
 
 	let {
 		record, type, editing, isDraft = false, onstartedit, onstopedit, onsave, ondelete,
-		activeTagIds = [], ontoggletag
+		activeTagIds = [], ontoggletag, ontoggledone
 	}: Props = $props();
+
+	let done = $derived(!!ontoggledone && record.isDone);
 
 	// Edit state (reset whenever editing becomes true)
 	let editLabel = $state(record.label);
@@ -51,7 +55,6 @@
 	let labelInvalid = $state(false);
 	let amountInvalid = $state(false);
 	let showEmojiPicker = $state(false);
-	let hovered = $state(false);
 
 	// Whether the icon is settled: picked in the picker, or already saved on the record.
 	// When false (a new record without a pick), save uses the backend's suggestion.
@@ -341,37 +344,46 @@
 	<!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
 	<div
 		onclick={onstartedit}
-		onmouseenter={() => (hovered = true)}
-		onmouseleave={() => (hovered = false)}
+		class="record-row"
+		class:done
+		data-e2e="record-row"
+		data-done={done}
 		style="
-			background: {hovered ? 'hsl(var(--accent))' : 'hsl(var(--card))' };
-			border: 1px solid {hovered ? 'hsl(var(--border))' : 'transparent'};
 			border-radius: var(--radius); padding: 8px 12px; cursor: pointer;
 			transition: background 0.1s, border-color 0.1s;
 			display: flex; flex-direction: column; gap: 4px;
 			{record.isAdjustment ? 'border-left: 3px solid #D97706;' : ''}
 		"
 	>
-		<!-- Top row: emoji + label + amount + delete -->
+		<!-- Top row: emoji + label + amount, then tick + delete on hover -->
 		<div style="display: flex; align-items: center; gap: 8px;">
-			<span style="font-size: 16px; line-height: 1; width: 22px; text-align: center; flex-shrink: 0;">
+			<span class="fades" style="font-size: 16px; line-height: 1; width: 22px; text-align: center; flex-shrink: 0;">
 				{record.emoji}
 			</span>
 			<span
-				class="text-card-title"
+				class="text-card-title fades"
 				style="flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;"
 			>
 				{record.label || '—'}
 			</span>
 			<span
-				class="text-amount"
+				class="text-amount fades"
 				style="color: {accentColor}; flex-shrink: 0; font-variant-numeric: tabular-nums;"
 			>
 				{formatCurrency(record.amount)}
 			</span>
-			<div
-				style="opacity: {hovered ? 1 : 0}; transition: opacity 0.1s; flex-shrink: 0;"
-			>
+			<div class="actions">
+				{#if ontoggledone}
+					<button
+						type="button"
+						class="tick"
+						aria-label="{done ? 'Mark as not done' : 'Mark as done'}: {record.label}"
+						title={done ? 'Mark as not done' : 'Mark as done'}
+						onclick={(e) => { e.stopPropagation(); ontoggledone(); }}
+					>
+						{#if done}<Undo2 size={13} />{:else}<Check size={14} />{/if}
+					</button>
+				{/if}
 				<ConfirmPopover message="Delete this record?" onconfirm={ondelete}>
 					<button
 						type="button"
@@ -393,6 +405,7 @@
 		<!-- Notes line -->
 		{#if record.notes}
 			<div
+				class="fades"
 				style="
 					padding-left: 30px; font-size: 12px; color: hsl(var(--muted-foreground));
 					line-height: 1.4; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
@@ -404,7 +417,7 @@
 
 		<!-- Tags -->
 		{#if record.tags.length > 0}
-			<div style="display: flex; gap: 4px; padding-left: 30px; flex-wrap: wrap;">
+			<div class="fades" style="display: flex; gap: 4px; padding-left: 30px; flex-wrap: wrap;">
 				{#each record.tags as tag}
 					<TagBadge
 						{tag}
@@ -416,3 +429,65 @@
 		{/if}
 	</div>
 {/if}
+
+<style>
+	.record-row {
+		background: hsl(var(--card));
+		border: 1px solid transparent;
+	}
+	.record-row:hover {
+		background: hsl(var(--accent));
+		border-color: hsl(var(--border));
+	}
+	.fades {
+		transition: opacity 0.15s;
+	}
+	.done .fades {
+		opacity: 0.55;
+	}
+	/* No room is kept for the buttons at rest, so amounts line up with the total. */
+	.actions {
+		display: flex;
+		flex-shrink: 0;
+		width: 0;
+		margin-left: -8px;
+		overflow: hidden;
+		opacity: 0;
+		transition: width 0.12s ease-out, margin-left 0.12s ease-out, opacity 0.12s;
+	}
+	.record-row:hover .actions,
+	.actions:has(:focus-visible) {
+		width: 26px;
+		margin-left: 0;
+		overflow: visible;
+		opacity: 1;
+	}
+	.record-row:hover .actions:has(.tick),
+	.actions:has(.tick):has(:focus-visible) {
+		width: 52px;
+	}
+	.tick {
+		width: 26px;
+		height: 26px;
+		padding: 0;
+		flex-shrink: 0;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		border: none;
+		border-radius: 6px;
+		background: transparent;
+		color: hsl(var(--muted-foreground));
+		cursor: pointer;
+	}
+	.tick:hover {
+		background: hsl(var(--secondary));
+		color: hsl(var(--foreground));
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.actions,
+		.fades {
+			transition: none;
+		}
+	}
+</style>

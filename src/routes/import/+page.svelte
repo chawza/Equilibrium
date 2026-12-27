@@ -29,6 +29,7 @@
 		tags: string[];
 		notes: string | null;
 		isAdjustment: boolean;
+		isDone: boolean;
 	};
 	type CsvImportGroup = {
 		budget: string;
