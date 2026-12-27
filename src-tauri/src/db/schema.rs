@@ -20,6 +20,7 @@ CREATE TABLE IF NOT EXISTS records (
   amount         INTEGER NOT NULL DEFAULT 0,
   notes          TEXT,
   is_adjustment  INTEGER NOT NULL DEFAULT 0,
+  is_done        INTEGER NOT NULL DEFAULT 0,
   created_at     TEXT    NOT NULL DEFAULT (datetime('now'))
 );
 

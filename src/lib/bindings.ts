@@ -26,6 +26,7 @@ export const commands = {
 	updateRecord: (id: number, emoji: string, label: string, amount: number, notes: string | null) => typedError<BudgetRecord, string>(__TAURI_INVOKE("update_record", { id, emoji, label, amount, notes })),
 	deleteRecord: (id: number) => typedError<null, string>(__TAURI_INVOKE("delete_record", { id })),
 	setRecordTags: (recordId: number, tagIds: number[]) => typedError<BudgetRecord, string>(__TAURI_INVOKE("set_record_tags", { recordId, tagIds })),
+	setRecordDone: (recordId: number, isDone: boolean) => typedError<BudgetRecord, string>(__TAURI_INVOKE("set_record_done", { recordId, isDone })),
 	getStatsSummary: (filter: StatsFilter) => typedError<StatsSummary, string>(__TAURI_INVOKE("get_stats_summary", { filter })),
 	listRecordsByTag: (tagId: number) => typedError<TagRecord[], string>(__TAURI_INVOKE("list_records_by_tag", { tagId })),
 	/**  Return the on-disk path of the SQLite database file. */
@@ -124,6 +125,8 @@ export type BudgetRecord = {
 	 *  (active + strictly past end_date). Immutable — set once at creation.
 	 */
 	isAdjustment: boolean,
+	/**  Ticked by the user once the money was sent or received. Shown on active budgets only. */
+	isDone: boolean,
 	tags: BudgetTag[],
 };
 
@@ -140,6 +143,9 @@ export type BudgetSummary = {
 	createdAt: string,
 	totalInflow: number,
 	totalOutflow: number,
+	/**  Outflow records not marked done yet, and their sum (i64: a sum can pass i32::MAX). */
+	openOutflowCount: number,
+	openOutflow: number,
 };
 
 export type BudgetTag = {
@@ -185,6 +191,8 @@ export type CsvImportRecord = {
 	notes: string | null,
 	/**  As exported. False when the file has no such column. */
 	isAdjustment: boolean,
+	/**  As exported. False when the file has no such column. */
+	isDone: boolean,
 };
 
 /**  Returned by `import_groups` — summary of what was created. */

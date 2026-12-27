@@ -17,9 +17,10 @@ All live in `src/lib/components/`.
 | `TagBadge.svelte` | Pill badge that resolves fill/text/dot colors from `TAG_COLORS` lookup by color key. Optional dot, optional remove button. |
 | `EmojiGrid.svelte` | Emoji picker popover — a "Suggested" single button (auto-suggested from label text) + 6-column grid of all predefined emojis (set defined in `src/lib/constants/emoji.ts`). Selected state: ring + accent bg. |
 | `StatusStepper.svelte` | Popover (280px) with visual horizontal stepper — dots connected by lines, clickable stage list, footer note. |
-| `RecordRow.svelte` | Two-mode component: view (compact row) and edit (inline expanded). Enter = save, Escape = cancel. An invalid or rejected save keeps the row open with the reason. |
+| `RecordRow.svelte` | Two-mode component: view (compact row) and edit (inline expanded). Enter = save, Escape = cancel. An invalid or rejected save keeps the row open with the reason. Hover shows the done tick (active budgets) and delete buttons. |
 | `TagEditor.svelte` | Inline multi-tag attach/detach within record edit mode. Supports creating and attaching a new tag in one step. |
-| `TAccountColumn.svelte` | One side of the budget T-account (inflow or outflow). Renders column header, record rows, dashed add-placeholder, and column total. |
+| `TAccountColumn.svelte` | One side of the budget T-account (inflow or outflow). Renders column header, record rows, dashed add-placeholder, column total, and the done count of an active budget. |
+| `DoneFilterBar.svelte` | Line above the T-account of an active budget: "X of Y records done" and the All / Not done control. |
 | `BudgetTagFilterBar.svelte` | Line above the T-account while a tag filter is active: "X of Y records", one removable tag per filter, and "Clear filter". |
 | `TagDetail.svelte` | Single-tag view inside the tags page: rename, recolor, delete, and a searchable list of the tag's records. |
 | `ColorPicker.svelte` | The 10 tag color swatches, used in the tag create form and Tag Detail. |
@@ -31,6 +32,7 @@ All live in `src/lib/components/`.
 | `BudgetNotes.svelte` | Collapsible markdown notes field on the Budget Form. Three idle states: empty (faint "Add a note" button), collapsed (one-line text summary + chevron), expanded (rendered markdown + edit/collapse affordances). Edit mode: left rail border, auto-resizing textarea + Save button; Save and Esc both save; a rejected note stays open with the reason. Supports headings, lists, bold, italic, code, blockquote, links, and `---` dividers. |
 | `Pager.svelte` | Range caption ("1–6 of 21 budgets") + previous/next buttons around "Page 1 of 4". Used below the budget list. |
 | `DuplicateBudgetModal.svelte` | Centered modal for duplicating a budget — editable name (defaults to "{name} (copy)"), start/end date inputs, validation. Triggered from the dashboard context menu. |
+| `CloseBudgetModal.svelte` | Centered modal shown when an active budget is closed with records that are not done. |
 | `DeleteBudgetModal.svelte` | Centered modal for deleting a budget — names the budget, destructive confirm. Triggered from the dashboard context menu. |
 | `BudgetContextMenu.svelte` | Fixed-position right-click context menu anchored at cursor (clamped to viewport). Items: Duplicate and Delete (destructive). Closes on outside click / Escape / scroll. |
 | `TourModal.svelte` | 3-slide first-launch tour modal (560px). Slides: Budgets, Inflow & Outflow, Tags. Arrow-key navigation + progress dots. Shown once via `eq_toured` localStorage key. Part of `onboarding/` directory. |

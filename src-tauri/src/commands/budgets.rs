@@ -144,6 +144,17 @@ pub fn set_record_tags(
 
 #[tauri::command]
 #[specta::specta]
+pub fn set_record_done(
+    record_id: i32,
+    is_done: bool,
+    state: State<'_, DbState>,
+) -> CmdResult<BudgetRecord> {
+    let conn = state.0.lock().map_err(|e| e.to_string())?;
+    db::budgets::set_record_done(&conn, record_id, is_done).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+#[specta::specta]
 pub fn get_stats_summary(
     filter: StatsFilter,
     state: State<'_, DbState>,

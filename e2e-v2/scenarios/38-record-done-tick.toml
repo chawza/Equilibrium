@@ -1,0 +1,119 @@
+# fixture: 29-budget-tag-summary.sql
+# url: /budget/1
+# dbcheck: 1|SELECT is_done FROM records WHERE id = 2;
+# dbcheck: 1|SELECT COUNT(*) FROM records WHERE is_done = 1;
+# Done tick: records of an active budget can be ticked and unticked, "Not done"
+# hides the ticked ones, and the totals stay whole.
+
+[scenario]
+name = "38 record done tick"
+fail_fast = true
+
+[[step]]
+name = "nothing is done at first"
+action = "assert-text"
+target = '[data-e2e="done-summary"]'
+expected = "0 of 4 records done"
+
+[[step]]
+name = "tick Groceries"
+action = "click"
+target = '[aria-label="Mark as done: Groceries"]'
+
+[[step]]
+name = "wait for Groceries to be done"
+action = "wait"
+selector = '[aria-label="Mark as not done: Groceries"]'
+timeout_ms = 5000
+
+[[step]]
+name = "row is faded, edit stayed closed, footer counts it"
+action = "eval"
+script = '''
+if (document.querySelectorAll('[data-e2e="record-row"][data-done="true"]').length !== 1) throw new Error('one row should be done');
+if (document.querySelector('[aria-label="Save record"]')) throw new Error('tick opened record edit');
+var progress = document.querySelectorAll('[data-e2e="t-account-progress"]')[1].textContent.replace(/\s+/g, ' ').trim();
+if (progress !== '1 of 3 done Rp 35.000 left to send') throw new Error('outflow progress is: ' + progress);
+'ok'
+'''
+
+[[step]]
+name = "tick Salary"
+action = "click"
+target = '[aria-label="Mark as done: Salary"]'
+
+[[step]]
+name = "wait for Salary to be done"
+action = "wait"
+selector = '[aria-label="Mark as not done: Salary"]'
+timeout_ms = 5000
+
+[[step]]
+name = "show only records that are not done"
+action = "eval"
+script = '''
+Array.from(document.querySelectorAll('[aria-label="Show records"] button')).find(function (x) {
+  return x.textContent.trim() === 'Not done';
+}).click();
+'ok'
+'''
+
+[[step]]
+name = "wait for Groceries to be hidden"
+action = "wait"
+selector = '[aria-label="Mark as not done: Groceries"]'
+gone = true
+timeout_ms = 5000
+
+[[step]]
+name = "only open records show, the total stays whole"
+action = "eval"
+script = '''
+var text = document.querySelector('main').textContent;
+if (!text.includes('Showing 2 of 4 records')) throw new Error('summary missing');
+if (!text.includes('Everything is received.')) throw new Error('empty inflow message missing');
+if (!text.includes('Lunch') || text.includes('Groceries')) throw new Error('wrong records are shown');
+var total = document.querySelectorAll('[data-e2e="t-account-total"]')[1].textContent.trim();
+if (total !== 'Rp 75.000') throw new Error('outflow total: ' + total);
+Array.from(document.querySelectorAll('[aria-label="Show records"] button')).find(function (x) {
+  return x.textContent.trim() === 'All';
+}).click();
+'ok'
+'''
+
+[[step]]
+name = "wait for Salary to be back"
+action = "wait"
+selector = '[aria-label="Mark as not done: Salary"]'
+timeout_ms = 5000
+
+[[step]]
+name = "untick Salary"
+action = "click"
+target = '[aria-label="Mark as not done: Salary"]'
+
+[[step]]
+name = "wait for Salary to be open again"
+action = "wait"
+selector = '[aria-label="Mark as done: Salary"]'
+timeout_ms = 5000
+
+[[step]]
+name = "back to the budget list"
+action = "click"
+target = '[aria-label="Back to budgets"]'
+
+[[step]]
+name = "wait for the list"
+action = "wait"
+selector = '[data-e2e="left-to-send"]'
+timeout_ms = 5000
+
+[[step]]
+name = "the card shows what is left to send"
+action = "eval"
+script = '''
+var left = document.querySelector('[data-e2e="left-to-send"]').textContent.trim();
+if (left !== '2 left to send · Rp 35.000') throw new Error('card says: ' + left);
+'ok'
+'''

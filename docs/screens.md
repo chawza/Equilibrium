@@ -52,7 +52,7 @@ Budget cards in a single column, gap `10px`. Sort order inside a year: `active (
 
 **Each budget card** (hoverable, padding `14px 18px`):
 - Row 1: budget name (15px/600, -0.01em) + right-aligned status badges
-- Row 2: date range caption — if overdue: "· ended X day(s) ago" in amber
+- Row 2: date range caption — if overdue: "· ended X day(s) ago" in amber. Active budgets with outflow that is not done show "3 left to send · Rp X" on the right
 - Row 3 (margin-top 14px): inflow ↑ amount (green) + outflow ↓ amount (red) + net balance right-aligned
 
 **Pager** (below the list, 16px gap): 6 budgets per page, counted across years, so a year can continue on the next page under its own heading.
@@ -109,7 +109,14 @@ Three display states controlled by whether content exists and whether the user h
 - `border: 1.5px dashed hsl(var(--border))`, centered "[Plus] Add inflow/outflow"
 - Hover: border → column accent at 0.4 opacity, text → accent, bg → accent at 0.04 opacity
 
-**Column total:** `border-top: 1px solid hsl(var(--border))` + "TOTAL" label (12px/500, uppercase) + amount (15px/600, column accent color)
+**Column total:** `border-top: 1px solid hsl(var(--border))` + "TOTAL" label (12px/500, uppercase) + amount (15px/600, column accent color). On active budgets a second line (12px) shows "5 of 8 done" and "Rp X left to send" (inflow: "left to receive"), or "All sent" / "All received"
+
+**Done ticks** (active budgets only; a plan or closed budget shows no ticks, fading or counts, but keeps the saved ticks):
+- Hovering a record, or focusing it with the keyboard, slides in a check button beside the trash button and moves the amount left. At rest amounts line up with the total.
+- A done record is faded to `opacity: 0.55`, without a check mark. Its button becomes an undo arrow.
+- Line above the T-account: "6 of 10 records done" + All / Not done control. "Not done" hides done records ("Showing 4 of 10 records"); totals stay whole. A column with nothing left says "Everything is sent." or "Everything is received."
+- Closing an active budget with open records asks first: "Close with records not done?", naming how many and how much, with "Keep it active" and "Close budget".
+- A duplicated budget starts with no ticks.
 
 **Balance summary** (full-width card, `margin-top: 16px`, `padding: 18px 22px`):
 - Headline row: state icon + label + hint, with signed gap amount aligned right.

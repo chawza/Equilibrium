@@ -28,6 +28,7 @@ pub struct RecordRow {
     pub amount: i32,
     pub notes: Option<String>,
     pub is_adjustment: bool,
+    pub is_done: bool,
     pub created_at: String,
 }
 
@@ -80,7 +81,7 @@ pub fn dump(conn: &Connection) -> Result<DataSnapshot> {
 
     let records: Vec<RecordRow> = {
         let mut stmt = conn.prepare(
-            "SELECT id, budget_id, type, emoji, label, amount, notes, is_adjustment, created_at \
+            "SELECT id, budget_id, type, emoji, label, amount, notes, is_adjustment, is_done, created_at \
              FROM records",
         )?;
         let rows = stmt
@@ -94,7 +95,8 @@ pub fn dump(conn: &Connection) -> Result<DataSnapshot> {
                     amount: row.get::<_, i64>(5)? as i32,
                     notes: row.get(6)?,
                     is_adjustment: row.get::<_, bool>(7)?,
-                    created_at: row.get(8)?,
+                    is_done: row.get(8)?,
+                    created_at: row.get(9)?,
                 })
             })?
             .collect::<Result<Vec<_>>>()?;
@@ -158,6 +160,7 @@ pub struct CsvRecordRow {
     pub budget_status: String,
     pub budget_notes: String, // only on the budget's first row, to keep the sheet readable
     pub budget_id: i32,       // keeps budgets with the same name apart
+    pub is_done: bool,
 }
 
 /// Join tag names with ";". A ";" or "\" inside a name is written as "\;" or "\\".
@@ -213,7 +216,8 @@ pub fn dump_csv_rows(conn: &Connection) -> Result<Vec<CsvRecordRow>> {
     let mut stmt = conn.prepare(
         "SELECT b.id, b.name, b.start_date, b.end_date, b.status, COALESCE(b.notes, ''), \
                 r.id, COALESCE(r.type, ''), COALESCE(r.emoji, ''), COALESCE(r.label, ''), \
-                r.amount, COALESCE(r.notes, ''), COALESCE(r.is_adjustment, 0) \
+                r.amount, COALESCE(r.notes, ''), COALESCE(r.is_adjustment, 0), \
+                COALESCE(r.is_done, 0) \
          FROM budgets b \
          LEFT JOIN records r ON r.budget_id = b.id \
          ORDER BY b.id, r.id",
@@ -238,6 +242,7 @@ pub fn dump_csv_rows(conn: &Connection) -> Result<Vec<CsvRecordRow>> {
             budget_status: row.get(4)?,
             budget_notes: if is_first_row { row.get(5)? } else { String::new() },
             budget_id,
+            is_done: row.get(13)?,
         })
     })?;
     rows.collect()
@@ -267,6 +272,8 @@ pub struct CsvImportRecord {
     pub notes: Option<String>,
     /// As exported. False when the file has no such column.
     pub is_adjustment: bool,
+    /// As exported. False when the file has no such column.
+    pub is_done: bool,
 }
 
 /// A group of import records destined for one budget.
@@ -311,8 +318,8 @@ pub struct ImportResult {
 /// Validates `type` and `amount` per row; skipped rows are reported in `preview.errors`.
 /// Checks the DB to determine which budgets are new vs existing.
 ///
-/// Files without the columns `is_adjustment`, `budget_status`, `budget_notes` and
-/// `budget_id` (the template, and exports from older versions) are read as before.
+/// Files without the columns `is_adjustment`, `budget_status`, `budget_notes`,
+/// `budget_id` and `is_done` (the template, and exports from older versions) are read as before.
 pub fn parse_csv_preview(
     conn: &Connection,
     csv_text: &str,
@@ -346,6 +353,7 @@ pub fn parse_csv_preview(
     let budget_status_col = find_col("budget_status");
     let budget_notes_col  = find_col("budget_notes");
     let budget_id_col     = find_col("budget_id");
+    let is_done_col       = find_col("is_done");
 
     // All of these are required.
     for (name, col) in [
@@ -459,6 +467,7 @@ pub fn parse_csv_preview(
 
         let is_adjustment =
             is_adjustment_col.is_some_and(|c| get(c).eq_ignore_ascii_case("true"));
+        let is_done = is_done_col.is_some_and(|c| get(c).eq_ignore_ascii_case("true"));
 
         find_or_add_budget(&mut parsed_budgets, row_budget).records.push(CsvImportRecord {
             emoji,
@@ -468,6 +477,7 @@ pub fn parse_csv_preview(
             tags,
             notes,
             is_adjustment,
+            is_done,
         });
     }
 
@@ -701,8 +711,8 @@ pub fn import_groups(
                 // Insert the record.
                 conn.execute(
                     "INSERT INTO records \
-                         (budget_id, type, emoji, label, amount, notes, is_adjustment) \
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                         (budget_id, type, emoji, label, amount, notes, is_adjustment, is_done) \
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
                     params![
                         budget_id,
                         record.record_type,
@@ -710,7 +720,8 @@ pub fn import_groups(
                         record.label,
                         record.amount,
                         record.notes,
-                        is_adjustment
+                        is_adjustment,
+                        record.is_done
                     ],
                 )
                 .map_err(|e| e.to_string())?;
@@ -848,7 +859,7 @@ mod tests {
         let plain_tag = tags::create_tag(&source, "home", "blue").unwrap();
         budgets::set_record_tags(&source, tagged, &[odd_tag.id, plain_tag.id]).unwrap();
         source
-            .execute("UPDATE records SET is_adjustment = (label = 'Second')", [])
+            .execute("UPDATE records SET is_adjustment = (label = 'Second'), is_done = (label = 'Tagged')", [])
             .unwrap();
 
         let target = test_conn();

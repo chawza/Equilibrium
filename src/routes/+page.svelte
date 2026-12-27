@@ -355,6 +355,11 @@
 												: `ended ${overdue} day${overdue !== 1 ? 's' : ''} ago`}
 										</span>
 									{/if}
+									{#if b.status === 'active' && b.openOutflowCount > 0}
+										<span data-e2e="left-to-send" style="margin-left: auto; font-variant-numeric: tabular-nums;">
+											{b.openOutflowCount} left to send · {formatCurrency(b.openOutflow)}
+										</span>
+									{/if}
 								</div>
 
 								<!-- Row 3: inflow / outflow / net -->

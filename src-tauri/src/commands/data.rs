@@ -59,7 +59,7 @@ pub fn get_db_path(app: tauri::AppHandle) -> CmdResult<String> {
 /// Dump all budgets and records to a CSV file at `path`.
 ///
 /// Columns: the nine of the import template, then is_adjustment, budget_status,
-/// budget_notes and budget_id (see `db::data::CsvRecordRow`). The file imports back
+/// budget_notes, budget_id and is_done (see `db::data::CsvRecordRow`). The file imports back
 /// through the Import from CSV flow. Tag colors are not included.
 #[tauri::command]
 #[specta::specta]

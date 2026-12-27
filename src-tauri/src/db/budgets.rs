@@ -1,6 +1,7 @@
 use rusqlite::{params, Connection, Result};
 use serde::{Deserialize, Serialize};
 use specta::Type;
+use specta_typescript::Number;
 use std::collections::HashMap;
 
 // ── Command-facing structs (i32 IDs — specta forbids i64/u64) ─────────────────
@@ -27,6 +28,8 @@ pub struct BudgetRecord {
     /// True when this record was created while the parent budget was in "needs review"
     /// (active + strictly past end_date). Immutable — set once at creation.
     pub is_adjustment: bool,
+    /// Ticked by the user once the money was sent or received. Shown on active budgets only.
+    pub is_done: bool,
     pub tags: Vec<BudgetTag>,
 }
 
@@ -59,6 +62,10 @@ pub struct BudgetSummary {
     pub created_at: String,
     pub total_inflow: i32,
     pub total_outflow: i32,
+    /// Outflow records not marked done yet, and their sum (i64: a sum can pass i32::MAX).
+    pub open_outflow_count: i32,
+    #[specta(type = Number)]
+    pub open_outflow: i64,
 }
 
 // ── Stats structs ──────────────────────────────────────────────────────────────
@@ -146,9 +153,9 @@ fn load_tags_for_record(conn: &Connection, record_id: i32) -> Result<Vec<BudgetT
 
 fn load_records_for_budget(conn: &Connection, budget_id: i32) -> Result<Vec<BudgetRecord>> {
     // Collect raw tuples first, then do nested tag queries once stmt is dropped.
-    let raw_rows: Vec<(i32, i32, String, String, String, i32, Option<String>, bool)> = {
+    let raw_rows: Vec<(i32, i32, String, String, String, i32, Option<String>, bool, bool)> = {
         let mut stmt = conn.prepare(
-            "SELECT id, budget_id, type, emoji, label, amount, notes, is_adjustment
+            "SELECT id, budget_id, type, emoji, label, amount, notes, is_adjustment, is_done
              FROM records
              WHERE budget_id = ?1
              ORDER BY id ASC",
@@ -164,6 +171,7 @@ fn load_records_for_budget(conn: &Connection, budget_id: i32) -> Result<Vec<Budg
                     row.get::<_, i64>(5)? as i32,
                     row.get(6)?,
                     row.get::<_, bool>(7)?,
+                    row.get::<_, bool>(8)?,
                 ))
             })?
             .collect::<Result<Vec<_>>>()?;
@@ -171,7 +179,7 @@ fn load_records_for_budget(conn: &Connection, budget_id: i32) -> Result<Vec<Budg
     };
 
     let mut records = Vec::new();
-    for (id, bid, record_type, emoji, label, amount, notes, is_adjustment) in raw_rows {
+    for (id, bid, record_type, emoji, label, amount, notes, is_adjustment, is_done) in raw_rows {
         let tags = load_tags_for_record(conn, id)?;
         records.push(BudgetRecord {
             id,
@@ -182,6 +190,7 @@ fn load_records_for_budget(conn: &Connection, budget_id: i32) -> Result<Vec<Budg
             amount,
             notes,
             is_adjustment,
+            is_done,
             tags,
         });
     }
@@ -224,7 +233,9 @@ pub fn list_budgets(conn: &Connection) -> Result<Vec<BudgetSummary>> {
     let mut stmt = conn.prepare(
         "SELECT b.id, b.name, b.start_date, b.end_date, b.status, b.created_at,
                 COALESCE(SUM(CASE WHEN r.type='inflow'  THEN r.amount ELSE 0 END), 0) AS total_inflow,
-                COALESCE(SUM(CASE WHEN r.type='outflow' THEN r.amount ELSE 0 END), 0) AS total_outflow
+                COALESCE(SUM(CASE WHEN r.type='outflow' THEN r.amount ELSE 0 END), 0) AS total_outflow,
+                COUNT(CASE WHEN r.type='outflow' AND r.is_done=0 THEN 1 END) AS open_outflow_count,
+                COALESCE(SUM(CASE WHEN r.type='outflow' AND r.is_done=0 THEN r.amount ELSE 0 END), 0) AS open_outflow
          FROM budgets b
          LEFT JOIN records r ON b.id = r.budget_id
          GROUP BY b.id
@@ -241,6 +252,8 @@ pub fn list_budgets(conn: &Connection) -> Result<Vec<BudgetSummary>> {
                 created_at: row.get(5)?,
                 total_inflow: row.get::<_, i64>(6)? as i32,
                 total_outflow: row.get::<_, i64>(7)? as i32,
+                open_outflow_count: row.get(8)?,
+                open_outflow: row.get(9)?,
             })
         })?
         .collect::<Result<Vec<_>>>()?;
@@ -289,8 +302,9 @@ pub fn delete_budget(conn: &Connection, id: i32) -> Result<()> {
 
 /// Clone a budget: create a new `plan` budget with the given name / dates, then
 /// copy every record (and its tag associations) from `source_id` into it.
-/// Cloned records always have `is_adjustment = false` — the new budget is a plan,
-/// not an overdue active budget.  The original budget is unchanged.
+/// Cloned records always have `is_adjustment = false` and `is_done = false` — the new
+/// budget is a plan, not an overdue active budget, and none of its money has moved.
+/// The original budget is unchanged.
 pub fn duplicate_budget(
     conn: &Connection,
     source_id: i32,
@@ -415,6 +429,7 @@ pub(crate) fn create_record_on(
         amount,
         notes: notes.map(|s| s.to_string()),
         is_adjustment,
+        is_done: false,
         tags: vec![],
     })
 }
@@ -431,14 +446,15 @@ pub fn update_record(
         "UPDATE records SET emoji = ?1, label = ?2, amount = ?3, notes = ?4 WHERE id = ?5",
         params![emoji, label, amount, notes, id],
     )?;
-    let (budget_id, record_type, is_adjustment): (i32, String, bool) = conn.query_row(
-        "SELECT budget_id, type, is_adjustment FROM records WHERE id = ?1",
+    let (budget_id, record_type, is_adjustment, is_done): (i32, String, bool, bool) = conn.query_row(
+        "SELECT budget_id, type, is_adjustment, is_done FROM records WHERE id = ?1",
         params![id],
         |row| {
             Ok((
                 row.get::<_, i64>(0)? as i32,
                 row.get(1)?,
                 row.get::<_, bool>(2)?,
+                row.get::<_, bool>(3)?,
             ))
         },
     )?;
@@ -452,6 +468,7 @@ pub fn update_record(
         amount,
         notes: notes.map(|s| s.to_string()),
         is_adjustment,
+        is_done,
         tags,
     })
 }
@@ -477,43 +494,36 @@ pub fn set_record_tags(conn: &Connection, record_id: i32, tag_ids: &[i32]) -> Re
     }
     transaction.commit()?;
 
-    // Reload the record
-    let (budget_id, record_type, emoji, label, amount, notes, is_adjustment): (
-        i32,
-        String,
-        String,
-        String,
-        i32,
-        Option<String>,
-        bool,
-    ) = conn.query_row(
-        "SELECT budget_id, type, emoji, label, amount, notes, is_adjustment \
+    load_record(conn, record_id)
+}
+
+/// Mark a record as done (the money was sent or received), or undo that.
+pub fn set_record_done(conn: &Connection, record_id: i32, is_done: bool) -> Result<BudgetRecord> {
+    conn.execute("UPDATE records SET is_done = ?1 WHERE id = ?2", params![is_done, record_id])?;
+    load_record(conn, record_id)
+}
+
+fn load_record(conn: &Connection, record_id: i32) -> Result<BudgetRecord> {
+    let tags = load_tags_for_record(conn, record_id)?;
+    conn.query_row(
+        "SELECT budget_id, type, emoji, label, amount, notes, is_adjustment, is_done \
          FROM records WHERE id = ?1",
         params![record_id],
         |row| {
-            Ok((
-                row.get::<_, i64>(0)? as i32,
-                row.get(1)?,
-                row.get(2)?,
-                row.get(3)?,
-                row.get::<_, i64>(4)? as i32,
-                row.get(5)?,
-                row.get::<_, bool>(6)?,
-            ))
+            Ok(BudgetRecord {
+                id: record_id,
+                budget_id: row.get(0)?,
+                record_type: row.get(1)?,
+                emoji: row.get(2)?,
+                label: row.get(3)?,
+                amount: row.get(4)?,
+                notes: row.get(5)?,
+                is_adjustment: row.get(6)?,
+                is_done: row.get(7)?,
+                tags,
+            })
         },
-    )?;
-    let tags = load_tags_for_record(conn, record_id)?;
-    Ok(BudgetRecord {
-        id: record_id,
-        budget_id,
-        record_type,
-        emoji,
-        label,
-        amount,
-        notes,
-        is_adjustment,
-        tags,
-    })
+    )
 }
 
 // ── Stats ──────────────────────────────────────────────────────────────────────
@@ -826,6 +836,47 @@ mod tests {
             )
             .unwrap();
         assert_eq!(count, 0);
+    }
+
+    #[test]
+    fn done_tick_is_saved_and_survives_edits() {
+        let conn = test_conn();
+        let budget = make_budget(&conn);
+        let record = create_record(&conn, budget.id, "outflow", "🏠", "Rent", 100, None).unwrap();
+        assert!(!record.is_done);
+
+        assert!(set_record_done(&conn, record.id, true).unwrap().is_done);
+        assert!(update_record(&conn, record.id, "🏠", "Rent", 200, None).unwrap().is_done);
+        assert!(set_record_tags(&conn, record.id, &[]).unwrap().is_done);
+        assert!(get_budget(&conn, budget.id).unwrap().records[0].is_done);
+
+        assert!(!set_record_done(&conn, record.id, false).unwrap().is_done);
+    }
+
+    #[test]
+    fn duplicated_records_are_not_done() {
+        let conn = test_conn();
+        let budget = make_budget(&conn);
+        let record = create_record(&conn, budget.id, "outflow", "🏠", "Rent", 100, None).unwrap();
+        set_record_done(&conn, record.id, true).unwrap();
+        let copy = duplicate_budget(&conn, budget.id, "Copy", "2027-01-01", "2027-01-31").unwrap();
+        assert!(!copy.records[0].is_done);
+    }
+
+    #[test]
+    fn list_budgets_sums_outflow_that_is_not_done() {
+        let conn = test_conn();
+        let budget = make_budget(&conn);
+        create_record(&conn, budget.id, "inflow", "💰", "Salary", 5, None).unwrap();
+        let rent = create_record(&conn, budget.id, "outflow", "🏠", "Rent", 100, None).unwrap();
+        for label in ["Car", "House"] {
+            create_record(&conn, budget.id, "outflow", "💸", label, 2_000_000_000, None).unwrap();
+        }
+        set_record_done(&conn, rent.id, true).unwrap();
+
+        let summary = &list_budgets(&conn).unwrap()[0];
+        assert_eq!(summary.open_outflow_count, 2);
+        assert_eq!(summary.open_outflow, 4_000_000_000);
     }
 
     #[test]

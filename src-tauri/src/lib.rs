@@ -30,6 +30,7 @@ pub fn run() {
             commands::budgets::update_record,
             commands::budgets::delete_record,
             commands::budgets::set_record_tags,
+            commands::budgets::set_record_done,
             commands::budgets::get_stats_summary,
             commands::budgets::list_records_by_tag,
             commands::data::get_db_path,
