@@ -27,6 +27,9 @@ export interface BudgetSummary {
 	createdAt: string;
 	totalInflow: number;
 	totalOutflow: number;
+	/** Outflow records not marked done yet, and their sum. */
+	openOutflowCount: number;
+	openOutflow: number;
 }
 
 /** Full budget with records — from get_budget, stored in budgetsStore.current only. */
@@ -51,6 +54,8 @@ export interface Record {
 	notes?: string;
 	/** True when this record was created while the budget was in "needs review" (active + past end_date). Immutable. */
 	isAdjustment: boolean;
+	/** Ticked by the user once the money was sent or received. Only shown while the budget is active. */
+	isDone: boolean;
 	tags: Tag[];
 }
 

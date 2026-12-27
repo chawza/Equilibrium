@@ -42,6 +42,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "remove_review_status",
         up: m4_remove_review_status,
     },
+    Migration {
+        version: 5,
+        name: "records_is_done",
+        up: m5_records_is_done,
+    },
 ];
 
 // ── Migration runner ──────────────────────────────────────────────────────────
@@ -139,6 +144,22 @@ fn m4_remove_review_status(conn: &Connection) -> rusqlite::Result<()> {
     Ok(())
 }
 
+/// v5: Add `is_done` column to `records` (the done tick).
+/// Existing rows get 0: nothing is marked done until the user ticks it.
+fn m5_records_is_done(conn: &Connection) -> rusqlite::Result<()> {
+    let has_col: bool = {
+        let mut stmt = conn.prepare("PRAGMA table_info(records)")?;
+        let cols: Vec<String> = stmt
+            .query_map([], |row| row.get::<_, String>(1))?
+            .collect::<rusqlite::Result<_>>()?;
+        cols.iter().any(|c| c == "is_done")
+    };
+    if !has_col {
+        conn.execute_batch("ALTER TABLE records ADD COLUMN is_done INTEGER NOT NULL DEFAULT 0;")?;
+    }
+    Ok(())
+}
+
 // ── Tests ─────────────────────────────────────────────────────────────────────
 
 #[cfg(test)]
@@ -170,7 +191,7 @@ mod tests {
                 .collect::<rusqlite::Result<_>>()
                 .unwrap()
         };
-        assert_eq!(versions, vec![1, 2, 3, 4]);
+        assert_eq!(versions, vec![1, 2, 3, 4, 5]);
 
         // budgets table has a `notes` column.
         let has_notes: bool = {
@@ -212,7 +233,7 @@ mod tests {
                 |row| row.get(0),
             )
             .unwrap();
-        assert_eq!(count, 4);
+        assert_eq!(count, 5);
 
         // The pre-existing budget row is intact, now with notes = NULL.
         let notes: Option<String> = conn
@@ -240,7 +261,30 @@ mod tests {
                 |row| row.get(0),
             )
             .unwrap();
-        assert_eq!(count, 4, "each migration should be recorded exactly once");
+        assert_eq!(count, 5, "each migration should be recorded exactly once");
+    }
+
+    #[test]
+    fn records_from_before_the_done_tick_are_not_done() {
+        let conn = raw_conn();
+        conn.execute_batch(
+            &super::super::schema::SCHEMA
+                .replace("  is_done        INTEGER NOT NULL DEFAULT 0,\n", ""),
+        )
+        .unwrap();
+        conn.execute_batch(
+            "INSERT INTO budgets (name, start_date, end_date) VALUES ('Old', '2026-01-01', '2026-01-31');
+             INSERT INTO records (budget_id, type, label, amount) VALUES (1, 'outflow', 'Rent', 100);",
+        )
+        .unwrap();
+
+        run_migrations(&conn).unwrap();
+
+        let (label, is_done): (String, bool) = conn
+            .query_row("SELECT label, is_done FROM records", [], |row| Ok((row.get(0)?, row.get(1)?)))
+            .unwrap();
+        assert_eq!(label, "Rent");
+        assert!(!is_done);
     }
 
     #[test]

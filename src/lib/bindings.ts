@@ -26,6 +26,7 @@ export const commands = {
 	updateRecord: (id: number, emoji: string, label: string, amount: number, notes: string | null) => typedError<BudgetRecord, string>(__TAURI_INVOKE("update_record", { id, emoji, label, amount, notes })),
 	deleteRecord: (id: number) => typedError<null, string>(__TAURI_INVOKE("delete_record", { id })),
 	setRecordTags: (recordId: number, tagIds: number[]) => typedError<BudgetRecord, string>(__TAURI_INVOKE("set_record_tags", { recordId, tagIds })),
+	setRecordDone: (recordId: number, isDone: boolean) => typedError<BudgetRecord, string>(__TAURI_INVOKE("set_record_done", { recordId, isDone })),
 	getStatsSummary: (filter: StatsFilter) => typedError<StatsSummary, string>(__TAURI_INVOKE("get_stats_summary", { filter })),
 	getTagBudgetStats: (filter: StatsFilter, tagId: number) => typedError<TagBudgetStat[], string>(__TAURI_INVOKE("get_tag_budget_stats", { filter, tagId })),
 	listRecordsByTag: (tagId: number) => typedError<TagRecord[], string>(__TAURI_INVOKE("list_records_by_tag", { tagId })),
@@ -36,7 +37,7 @@ export const commands = {
 	 *  Dump all budgets and records to a CSV file at `path`.
 	 * 
 	 *  Columns: the nine of the import template, then is_adjustment, budget_status,
-	 *  budget_notes and budget_id (see `db::data::CsvRecordRow`). The file imports back
+	 *  budget_notes, budget_id and is_done (see `db::data::CsvRecordRow`). The file imports back
 	 *  through the Import from CSV flow. Tag colors are not included.
 	 */
 	exportCsv: (path: string) => typedError<null, string>(__TAURI_INVOKE("export_csv", { path })),
@@ -125,6 +126,8 @@ export type BudgetRecord = {
 	 *  (active + strictly past end_date). Immutable — set once at creation.
 	 */
 	isAdjustment: boolean,
+	/**  Ticked by the user once the money was sent or received. Shown on active budgets only. */
+	isDone: boolean,
 	tags: BudgetTag[],
 };
 
@@ -141,6 +144,9 @@ export type BudgetSummary = {
 	createdAt: string,
 	totalInflow: number,
 	totalOutflow: number,
+	/**  Outflow records not marked done yet, and their sum (i64: a sum can pass i32::MAX). */
+	openOutflowCount: number,
+	openOutflow: number,
 };
 
 export type BudgetTag = {
@@ -186,6 +192,8 @@ export type CsvImportRecord = {
 	notes: string | null,
 	/**  As exported. False when the file has no such column. */
 	isAdjustment: boolean,
+	/**  As exported. False when the file has no such column. */
+	isDone: boolean,
 };
 
 /**  Returned by `import_groups` — summary of what was created. */

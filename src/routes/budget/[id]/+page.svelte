@@ -13,7 +13,10 @@
 	import BudgetTagSummary from '$lib/components/BudgetTagSummary.svelte';
 	import BudgetNotes from '$lib/components/BudgetNotes.svelte';
 	import BudgetTagFilterBar from '$lib/components/BudgetTagFilterBar.svelte';
+	import DoneFilterBar from '$lib/components/DoneFilterBar.svelte';
+	import CloseBudgetModal from '$lib/components/CloseBudgetModal.svelte';
 	import { hasOpenEdits, saveOpenEdits } from '$lib/utils/open-edits';
+	import { columnProgress } from '$lib/utils/done-records';
 	import { matchesTagFilter, toggleTagId, countDistinctTags } from '$lib/utils/tag-filter';
 	import { formatCurrency, formatDate, shouldAutoActivate } from '$lib/utils/format';
 	import { dateFormatStore } from '$lib/stores/dateformat.svelte';
@@ -105,6 +108,7 @@
 					amount: 0,
 					notes: undefined,
 					isAdjustment: false,
+					isDone: false,
 					tags: []
 				}
 			: null
@@ -205,11 +209,29 @@
 	let filtering = $derived(activeTagIds.length > 0);
 
 	// The record being edited stays visible even if an edit drops its matching tag.
-	let visibleInflow = $derived(inflowRecords.filter((record) => record.id === editingId || matchesTagFilter(record, activeTagIds)));
-	let visibleOutflow = $derived(outflowRecords.filter((record) => record.id === editingId || matchesTagFilter(record, activeTagIds)));
-	let filteredInflowTotal = $derived(inflowRecords.filter((record) => matchesTagFilter(record, activeTagIds)).reduce((sum, record) => sum + record.amount, 0));
-	let filteredOutflowTotal = $derived(outflowRecords.filter((record) => matchesTagFilter(record, activeTagIds)).reduce((sum, record) => sum + record.amount, 0));
+	let visibleInflow = $derived(inflowRecords.filter(isVisible));
+	let visibleOutflow = $derived(outflowRecords.filter(isVisible));
 	let matchedRecords = $derived((budgetsStore.current?.records ?? []).filter((record) => matchesTagFilter(record, activeTagIds)));
+	let inflowProgress = $derived(columnProgress(matchedRecords.filter((record) => record.type === 'inflow')));
+	let outflowProgress = $derived(columnProgress(matchedRecords.filter((record) => record.type === 'outflow')));
+
+	// ── Done ticks: only while the budget is active ────────────────────────────
+	let canTick = $derived(budgetsStore.current?.status === 'active');
+	let notDoneOnly = $state(false);
+	let doneFilterOn = $derived(canTick && notDoneOnly);
+
+	function isVisible(record: BudgetRec): boolean {
+		if (record.id === editingId) return true;
+		return matchesTagFilter(record, activeTagIds) && !(doneFilterOn && record.isDone);
+	}
+
+	async function handleToggleDone(record: BudgetRec) {
+		try {
+			await budgetsStore.setRecordDone(record.id, !record.isDone);
+		} catch (e) {
+			toast.error(`Failed to update record: ${e instanceof Error ? e.message : String(e)}`);
+		}
+	}
 
 	function handleToggleTag(tagId: number) {
 		selectedTagIds = toggleTagId(activeTagIds, tagId);
@@ -278,7 +300,18 @@
 	}
 
 	// ── Status change ─────────────────────────────────────────────────────────
+	let confirmingClose = $state(false);
+	let openInflow = $derived(columnProgress(inflowRecords));
+	let openOutflow = $derived(columnProgress(outflowRecords));
+
+	function handleStatusPick(newStatus: BudgetStatus) {
+		const hasOpenRecords = openInflow.openCount + openOutflow.openCount > 0;
+		if (canTick && newStatus === 'closed' && hasOpenRecords) confirmingClose = true;
+		else handleStatusChange(newStatus);
+	}
+
 	async function handleStatusChange(newStatus: BudgetStatus) {
+		confirmingClose = false;
 		const budget = budgetsStore.current;
 		if (!budget) return;
 		try {
@@ -321,7 +354,7 @@
 			// Skip if another handler (e.g. the global shortcut modal) already claimed this event.
 			if (e.defaultPrevented) return;
 			// Defer to active editors — their input-level handlers fire first.
-			if (editingId !== null || editingName || editingDates) return;
+			if (editingId !== null || editingName || editingDates || confirmingClose) return;
 			const target = e.target as HTMLElement;
 			if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA') return;
 			goto('/');
@@ -419,7 +452,7 @@
 			{/if}
 
 			<!-- Status stepper -->
-			<StatusStepper status={budget.status as BudgetStatus} onchange={handleStatusChange} />
+			<StatusStepper status={budget.status as BudgetStatus} onchange={handleStatusPick} />
 
 			<!-- Delete budget -->
 			<ConfirmPopover message="Delete this budget and all its records?" onconfirm={handleDeleteBudget}>
@@ -511,6 +544,16 @@
 			/>
 		{/if}
 
+		<!-- ── Done count and filter ──────────────────────────────────────────── -->
+		{#if canTick && budget.records.length > 0}
+			<DoneFilterBar
+				total={inflowProgress.count + outflowProgress.count}
+				open={inflowProgress.openCount + outflowProgress.openCount}
+				{notDoneOnly}
+				onchange={(value) => (notDoneOnly = value)}
+			/>
+		{/if}
+
 		<!-- ── T-account columns ──────────────────────────────────────────────── -->
 		<div style="display: flex; align-items: stretch;">
 			<!-- Inflow column -->
@@ -518,7 +561,7 @@
 				<TAccountColumn
 					type="inflow"
 					records={visibleInflow}
-					total={filteredInflowTotal}
+					total={inflowProgress.total}
 					fullTotal={totalInflow}
 					{activeTagIds}
 					filterTagNames={activeTagNames}
@@ -530,6 +573,8 @@
 					onsave={handleSave}
 					ondelete={handleDelete}
 					onadd={() => handleAdd('inflow')}
+					progress={canTick ? inflowProgress : undefined}
+					ontoggledone={handleToggleDone}
 				/>
 			</div>
 
@@ -541,7 +586,7 @@
 				<TAccountColumn
 					type="outflow"
 					records={visibleOutflow}
-					total={filteredOutflowTotal}
+					total={outflowProgress.total}
 					fullTotal={totalOutflow}
 					{activeTagIds}
 					filterTagNames={activeTagNames}
@@ -553,6 +598,8 @@
 					onsave={handleSave}
 					ondelete={handleDelete}
 					onadd={() => handleAdd('outflow')}
+					progress={canTick ? outflowProgress : undefined}
+					ontoggledone={handleToggleDone}
 				/>
 			</div>
 		</div>
@@ -728,3 +775,12 @@
 		<BudgetTagSummary records={budget.records} {activeTagIds} {matchedRecords} ontoggle={handleToggleTag} />
 	{/if}
 </div>
+
+{#if confirmingClose}
+	<CloseBudgetModal
+		inflow={openInflow}
+		outflow={openOutflow}
+		oncancel={() => (confirmingClose = false)}
+		onconfirm={() => handleStatusChange('closed')}
+	/>
+{/if}

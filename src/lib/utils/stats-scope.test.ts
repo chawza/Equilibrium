@@ -6,6 +6,7 @@ function makeBudget(id: number, startDate: string, status: BudgetStatus = 'close
 	return {
 		id, name: `Budget ${id}`, startDate, endDate: startDate, status,
 		createdAt: startDate, totalInflow: 0, totalOutflow: 0,
+		openOutflowCount: 0, openOutflow: 0,
 	};
 }
 

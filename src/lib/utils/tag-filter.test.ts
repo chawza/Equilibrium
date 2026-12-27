@@ -7,7 +7,7 @@ const food: Tag = { id: 2, name: 'food', color: 'orange' };
 const fun: Tag = { id: 3, name: 'fun', color: 'pink' };
 
 function makeRecord(id: number, tags: Tag[]): BudgetRec {
-	return { id, budgetId: 1, type: 'outflow', emoji: '📝', label: `r${id}`, amount: 1000, isAdjustment: false, tags };
+	return { id, budgetId: 1, type: 'outflow', emoji: '📝', label: `r${id}`, amount: 1000, isAdjustment: false, isDone: false, tags };
 }
 
 describe('matchesTagFilter', () => {
