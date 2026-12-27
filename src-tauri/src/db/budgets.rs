@@ -5,6 +5,8 @@ use specta_typescript::Number;
 use std::collections::HashMap;
 
 // ── Command-facing structs (i32 IDs — specta forbids i64/u64) ─────────────────
+// Totals are the exception: a sum of i32 amounts can pass i32::MAX, so they are i64
+// and exported with `#[specta(type = Number)]`. JS numbers are exact up to 2^53.
 
 #[derive(Debug, Clone, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
@@ -60,8 +62,10 @@ pub struct BudgetSummary {
     pub end_date: String,
     pub status: String,
     pub created_at: String,
-    pub total_inflow: i32,
-    pub total_outflow: i32,
+    #[specta(type = Number)]
+    pub total_inflow: i64,
+    #[specta(type = Number)]
+    pub total_outflow: i64,
     /// Outflow records not marked done yet, and their sum (i64: a sum can pass i32::MAX).
     pub open_outflow_count: i32,
     #[specta(type = Number)]
@@ -89,24 +93,30 @@ pub struct TagStat {
     pub tag_id: i32,
     pub tag_name: String,
     pub tag_color: String,
-    pub inflow: i32,
-    pub outflow: i32,
+    #[specta(type = Number)]
+    pub inflow: i64,
+    #[specta(type = Number)]
+    pub outflow: i64,
 }
 
 /// Full aggregated stats summary returned to the Stats page.
 #[derive(Debug, Clone, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct StatsSummary {
-    pub total_inflow: i32,
-    pub total_outflow: i32,
+    #[specta(type = Number)]
+    pub total_inflow: i64,
+    #[specta(type = Number)]
+    pub total_outflow: i64,
     /// Number of records matching the filter.
     pub match_count: i32,
     /// Number of distinct budgets represented in the match set.
     pub match_budgets: i32,
     /// Inflow total keyed by budget lifecycle status.
-    pub inflow_by_status: HashMap<String, i32>,
+    #[specta(type = HashMap<String, Number>)]
+    pub inflow_by_status: HashMap<String, i64>,
     /// Outflow total keyed by budget lifecycle status.
-    pub outflow_by_status: HashMap<String, i32>,
+    #[specta(type = HashMap<String, Number>)]
+    pub outflow_by_status: HashMap<String, i64>,
     /// Per-tag breakdown of the FILTERED set, excluding the include-tags themselves
     /// (co-occurrence view). Includes a synthetic "misc" entry (tag_id=0) for untagged records.
     pub by_tag: Vec<TagStat>,
@@ -250,8 +260,8 @@ pub fn list_budgets(conn: &Connection) -> Result<Vec<BudgetSummary>> {
                 end_date: row.get(3)?,
                 status: row.get(4)?,
                 created_at: row.get(5)?,
-                total_inflow: row.get::<_, i64>(6)? as i32,
-                total_outflow: row.get::<_, i64>(7)? as i32,
+                total_inflow: row.get(6)?,
+                total_outflow: row.get(7)?,
                 open_outflow_count: row.get(8)?,
                 open_outflow: row.get(9)?,
             })
@@ -584,10 +594,10 @@ pub fn get_stats_summary(conn: &Connection, filter: StatsFilter) -> Result<Stats
         full_where
     );
 
-    let mut total_inflow: i32 = 0;
-    let mut total_outflow: i32 = 0;
-    let mut inflow_by_status: HashMap<String, i32> = HashMap::new();
-    let mut outflow_by_status: HashMap<String, i32> = HashMap::new();
+    let mut total_inflow: i64 = 0;
+    let mut total_outflow: i64 = 0;
+    let mut inflow_by_status: HashMap<String, i64> = HashMap::new();
+    let mut outflow_by_status: HashMap<String, i64> = HashMap::new();
 
     {
         let mut stmt = conn.prepare(&agg_sql)?;
@@ -597,7 +607,7 @@ pub fn get_stats_summary(conn: &Connection, filter: StatsFilter) -> Result<Stats
             Ok((
                 row.get::<_, String>(0)?,
                 row.get::<_, String>(1)?,
-                row.get::<_, i64>(2)? as i32,
+                row.get::<_, i64>(2)?,
             ))
         })?;
         for row in rows {
@@ -660,8 +670,8 @@ pub fn get_stats_summary(conn: &Connection, filter: StatsFilter) -> Result<Stats
                 tag_id: row.get::<_, i64>(0)? as i32,
                 tag_name: row.get(1)?,
                 tag_color: row.get(2)?,
-                inflow: row.get::<_, i64>(3)? as i32,
-                outflow: row.get::<_, i64>(4)? as i32,
+                inflow: row.get(3)?,
+                outflow: row.get(4)?,
             })
         })?;
         rows.collect::<Result<Vec<_>>>()?
@@ -686,12 +696,12 @@ pub fn get_stats_summary(conn: &Connection, filter: StatsFilter) -> Result<Stats
         let mut stmt = conn.prepare(&misc_sql)?;
         let params_ref: Vec<&dyn rusqlite::types::ToSql> =
             full_vals.iter().map(|v| v as &dyn rusqlite::types::ToSql).collect();
-        let (misc_inflow, misc_outflow, misc_count): (i32, i32, i32) =
+        let (misc_inflow, misc_outflow, misc_count): (i64, i64, i64) =
             stmt.query_row(params_ref.as_slice(), |row| {
                 Ok((
-                    row.get::<_, i64>(0)? as i32,
-                    row.get::<_, i64>(1)? as i32,
-                    row.get::<_, i64>(2)? as i32,
+                    row.get(0)?,
+                    row.get(1)?,
+                    row.get(2)?,
                 ))
             })?;
         if misc_count > 0 {
@@ -729,8 +739,8 @@ pub fn get_stats_summary(conn: &Connection, filter: StatsFilter) -> Result<Stats
                 tag_id: row.get::<_, i64>(0)? as i32,
                 tag_name: row.get(1)?,
                 tag_color: row.get(2)?,
-                inflow: row.get::<_, i64>(3)? as i32,
-                outflow: row.get::<_, i64>(4)? as i32,
+                inflow: row.get(3)?,
+                outflow: row.get(4)?,
             })
         })?;
         rows.collect::<Result<Vec<_>>>()?
@@ -1103,6 +1113,62 @@ mod tests {
         assert_eq!(summary.match_budgets, 0);
         assert!(summary.by_tag.is_empty());
         assert!(summary.base_tags.is_empty());
+    }
+
+    // ── Totals above i32::MAX (2,147,483,647) ────────────────────────────────
+
+    const LARGE_AMOUNT: i32 = 2_000_000_000;
+    const LARGE_TOTAL: i64 = 4_000_000_000;
+
+    #[test]
+    fn list_budgets_totals_above_i32_max() {
+        let conn = test_conn();
+        let budget = make_budget(&conn);
+        for record_type in ["inflow", "outflow"] {
+            for label in ["First", "Second"] {
+                create_record(&conn, budget.id, record_type, "💰", label, LARGE_AMOUNT, None).unwrap();
+            }
+        }
+
+        let summaries = list_budgets(&conn).unwrap();
+        assert_eq!(summaries[0].total_inflow, LARGE_TOTAL);
+        assert_eq!(summaries[0].total_outflow, LARGE_TOTAL);
+    }
+
+    #[test]
+    fn stats_totals_above_i32_max() {
+        let conn = test_conn();
+        let tag = tags::create_tag(&conn, "house", "blue").unwrap();
+        // Two budgets in different statuses, so every total passes i32::MAX:
+        // grand total, per status, per tag and the untagged "misc" bucket.
+        let plan_budget = make_budget(&conn);
+        let active_budget = make_budget(&conn);
+        conn.execute("UPDATE budgets SET status = 'active' WHERE id = ?1", params![active_budget.id])
+            .unwrap();
+        for budget_id in [plan_budget.id, active_budget.id] {
+            for record_type in ["inflow", "outflow"] {
+                create_record(&conn, budget_id, record_type, "💰", "Untagged", LARGE_AMOUNT, None).unwrap();
+                let tagged =
+                    create_record(&conn, budget_id, record_type, "🏠", "Tagged", LARGE_AMOUNT, None).unwrap();
+                set_record_tags(&conn, tagged.id, &[tag.id]).unwrap();
+            }
+        }
+
+        let summary = get_stats_summary(&conn, make_filter_empty()).unwrap();
+        assert_eq!(summary.total_inflow, 2 * LARGE_TOTAL);
+        assert_eq!(summary.total_outflow, 2 * LARGE_TOTAL);
+        for status in ["plan", "active"] {
+            assert_eq!(summary.inflow_by_status[status], LARGE_TOTAL);
+            assert_eq!(summary.outflow_by_status[status], LARGE_TOTAL);
+        }
+
+        // "house" and the untagged "misc" bucket
+        assert_eq!(summary.by_tag.len(), 2);
+        assert_eq!(summary.base_tags.len(), 1);
+        for tag_stat in summary.by_tag.iter().chain(&summary.base_tags) {
+            assert_eq!(tag_stat.inflow, LARGE_TOTAL, "{}", tag_stat.tag_name);
+            assert_eq!(tag_stat.outflow, LARGE_TOTAL, "{}", tag_stat.tag_name);
+        }
     }
 
     #[test]
