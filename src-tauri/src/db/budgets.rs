@@ -78,6 +78,19 @@ pub struct StatsFilter {
     pub exclude_tag_ids: Vec<i32>,
     /// None = both types | Some("inflow") | Some("outflow")
     pub record_type: Option<String>,
+    /// None = every budget. Some = only records of these budgets.
+    pub budget_ids: Option<Vec<i32>>,
+}
+
+/// What one tag adds up to in one budget. Returned by get_tag_budget_stats.
+#[derive(Debug, Clone, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct TagBudgetStat {
+    pub budget_id: i32,
+    #[specta(type = Number)]
+    pub inflow: i64,
+    #[specta(type = Number)]
+    pub outflow: i64,
 }
 
 /// Aggregated stats for one tag within the filtered record set.
@@ -545,6 +558,13 @@ fn build_filter_sql(filter: &StatsFilter, base_only: bool) -> (String, Vec<rusql
         values.push(Value::Text(rt.clone()));
     }
 
+    // Budget scope
+    if let Some(ref budget_ids) = filter.budget_ids {
+        let placeholders = vec!["?"; budget_ids.len()].join(", ");
+        clause.push_str(&format!(" AND r.budget_id IN ({placeholders})"));
+        values.extend(budget_ids.iter().map(|id| Value::Integer(*id as i64)));
+    }
+
     // AND-include: each include tag narrows via a subquery
     for tag_id in &filter.tag_ids {
         clause.push_str(" AND r.id IN (SELECT record_id FROM record_tags WHERE tag_id = ?)");
@@ -750,6 +770,39 @@ pub fn get_stats_summary(conn: &Connection, filter: StatsFilter) -> Result<Stats
         by_tag,
         base_tags,
     })
+}
+
+/// What one tag adds up to in each budget, over the records that match the filter.
+/// Budgets where the tag is not used are left out. `tag_id` 0 is the "misc" bucket of
+/// untagged records, as in `StatsSummary::by_tag`.
+pub fn get_tag_budget_stats(
+    conn: &Connection,
+    filter: &StatsFilter,
+    tag_id: i32,
+) -> Result<Vec<TagBudgetStat>> {
+    use rusqlite::types::Value;
+
+    let (mut clause, mut values) = build_filter_sql(filter, false);
+    if tag_id == 0 {
+        clause.push_str(" AND r.id NOT IN (SELECT record_id FROM record_tags)");
+    } else {
+        clause.push_str(" AND r.id IN (SELECT record_id FROM record_tags WHERE tag_id = ?)");
+        values.push(Value::Integer(tag_id as i64));
+    }
+
+    let mut stmt = conn.prepare(&format!(
+        "SELECT r.budget_id,
+                COALESCE(SUM(CASE WHEN r.type='inflow'  THEN r.amount ELSE 0 END), 0),
+                COALESCE(SUM(CASE WHEN r.type='outflow' THEN r.amount ELSE 0 END), 0)
+         FROM records r
+         {clause}
+         GROUP BY r.budget_id
+         ORDER BY r.budget_id",
+    ))?;
+    let rows = stmt.query_map(rusqlite::params_from_iter(values), |row| {
+        Ok(TagBudgetStat { budget_id: row.get(0)?, inflow: row.get(1)?, outflow: row.get(2)? })
+    })?;
+    rows.collect()
 }
 
 /// Returns all records carrying the given tag, with their parent budget's name.
@@ -1050,7 +1103,7 @@ mod tests {
     // ── get_stats_summary ────────────────────────────────────────────────────
 
     fn make_filter_empty() -> StatsFilter {
-        StatsFilter { tag_ids: vec![], exclude_tag_ids: vec![], record_type: None }
+        StatsFilter { tag_ids: vec![], exclude_tag_ids: vec![], record_type: None, budget_ids: None }
     }
 
     #[test]
@@ -1146,11 +1199,68 @@ mod tests {
             tag_ids: vec![],
             exclude_tag_ids: vec![],
             record_type: Some("inflow".to_string()),
+            budget_ids: None,
         };
         let summary = get_stats_summary(&conn, filter).unwrap();
         assert_eq!(summary.total_inflow, 3_000_000);
         assert_eq!(summary.total_outflow, 0);
         assert_eq!(summary.match_count, 1);
+    }
+
+    #[test]
+    fn stats_budget_scope() {
+        let conn = test_conn();
+        let june = make_budget(&conn);
+        let july = make_budget(&conn);
+        create_record(&conn, june.id, "outflow", "🛒", "Groceries", 100, None).unwrap();
+        create_record(&conn, july.id, "outflow", "🛒", "Groceries", 250, None).unwrap();
+
+        let scoped = |budget_ids: Vec<i32>| StatsFilter {
+            budget_ids: Some(budget_ids),
+            ..make_filter_empty()
+        };
+        let summary = get_stats_summary(&conn, scoped(vec![july.id])).unwrap();
+        assert_eq!((summary.total_outflow, summary.match_budgets), (250, 1));
+        let summary = get_stats_summary(&conn, scoped(vec![june.id, july.id])).unwrap();
+        assert_eq!((summary.total_outflow, summary.match_budgets), (350, 2));
+        assert_eq!(get_stats_summary(&conn, scoped(vec![])).unwrap().match_count, 0);
+    }
+
+    #[test]
+    fn tag_budget_stats_sums_per_budget_and_follows_the_filter() {
+        let conn = test_conn();
+        let june = make_budget(&conn);
+        let july = make_budget(&conn);
+        let august = make_budget(&conn);
+        let food = tags::create_tag(&conn, "food", "green").unwrap();
+        let add = |budget_id: i32, record_type: &str, amount: i32, tag_ids: &[i32]| {
+            let record = create_record(&conn, budget_id, record_type, "🛒", "Item", amount, None).unwrap();
+            set_record_tags(&conn, record.id, tag_ids).unwrap();
+        };
+        add(june.id, "outflow", 2_000_000_000, &[food.id]);
+        add(june.id, "outflow", 2_000_000_000, &[food.id]);
+        add(june.id, "inflow", 30, &[food.id]);
+        add(july.id, "outflow", 50, &[food.id]);
+        add(august.id, "outflow", 70, &[]);
+
+        let stats = |filter: StatsFilter, tag_id: i32| -> Vec<(i32, i64, i64)> {
+            get_tag_budget_stats(&conn, &filter, tag_id)
+                .unwrap()
+                .into_iter()
+                .map(|stat| (stat.budget_id, stat.inflow, stat.outflow))
+                .collect()
+        };
+        assert_eq!(
+            stats(make_filter_empty(), food.id),
+            [(june.id, 30, 4_000_000_000), (july.id, 0, 50)]
+        );
+        assert_eq!(stats(make_filter_empty(), 0), [(august.id, 0, 70)]);
+        let filter = StatsFilter {
+            record_type: Some("outflow".to_string()),
+            budget_ids: Some(vec![july.id, august.id]),
+            ..make_filter_empty()
+        };
+        assert_eq!(stats(filter, food.id), [(july.id, 0, 50)]);
     }
 
     #[test]
@@ -1173,6 +1283,7 @@ mod tests {
             tag_ids: vec![tag_a.id, tag_b.id],
             exclude_tag_ids: vec![],
             record_type: None,
+            budget_ids: None,
         };
         let summary = get_stats_summary(&conn, filter).unwrap();
         assert_eq!(summary.match_count, 1);
@@ -1203,6 +1314,7 @@ mod tests {
             tag_ids: vec![],
             exclude_tag_ids: vec![tag_a.id],
             record_type: None,
+            budget_ids: None,
         };
         let summary = get_stats_summary(&conn, filter).unwrap();
         assert_eq!(summary.match_count, 2);
@@ -1242,6 +1354,7 @@ mod tests {
             tag_ids: vec![tag.id],
             exclude_tag_ids: vec![],
             record_type: None,
+            budget_ids: None,
         };
         let summary = get_stats_summary(&conn, filter).unwrap();
         assert!(!summary.by_tag.iter().any(|ts| ts.tag_id == tag.id));

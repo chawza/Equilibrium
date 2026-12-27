@@ -27,6 +27,7 @@ export const commands = {
 	deleteRecord: (id: number) => typedError<null, string>(__TAURI_INVOKE("delete_record", { id })),
 	setRecordTags: (recordId: number, tagIds: number[]) => typedError<BudgetRecord, string>(__TAURI_INVOKE("set_record_tags", { recordId, tagIds })),
 	getStatsSummary: (filter: StatsFilter) => typedError<StatsSummary, string>(__TAURI_INVOKE("get_stats_summary", { filter })),
+	getTagBudgetStats: (filter: StatsFilter, tagId: number) => typedError<TagBudgetStat[], string>(__TAURI_INVOKE("get_tag_budget_stats", { filter, tagId })),
 	listRecordsByTag: (tagId: number) => typedError<TagRecord[], string>(__TAURI_INVOKE("list_records_by_tag", { tagId })),
 	/**  Return the on-disk path of the SQLite database file. */
 	getDbPath: () => typedError<string, string>(__TAURI_INVOKE("get_db_path")),
@@ -214,6 +215,8 @@ export type StatsFilter = {
 	excludeTagIds: number[],
 	/**  None = both types | Some("inflow") | Some("outflow") */
 	recordType: string | null,
+	/**  None = every budget. Some = only records of these budgets. */
+	budgetIds: number[] | null,
 };
 
 /**  Full aggregated stats summary returned to the Stats page. */
@@ -238,6 +241,13 @@ export type StatsSummary = {
 	 *  Drives the exclude-tag dropdown. Real tags only; no misc.
 	 */
 	baseTags: TagStat[],
+};
+
+/**  What one tag adds up to in one budget. Returned by get_tag_budget_stats. */
+export type TagBudgetStat = {
+	budgetId: number,
+	inflow: number,
+	outflow: number,
 };
 
 /**  A record row carrying its parent budget's name. Returned by list_records_by_tag. */

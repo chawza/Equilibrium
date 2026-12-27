@@ -31,6 +31,7 @@ pub fn run() {
             commands::budgets::delete_record,
             commands::budgets::set_record_tags,
             commands::budgets::get_stats_summary,
+            commands::budgets::get_tag_budget_stats,
             commands::budgets::list_records_by_tag,
             commands::data::get_db_path,
             commands::data::get_runtime_info,

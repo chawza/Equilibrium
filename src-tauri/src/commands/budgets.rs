@@ -3,7 +3,7 @@ use tauri::State;
 use crate::commands::validation;
 use crate::db::{
     self,
-    budgets::{BudgetDetail, BudgetRecord, BudgetSummary, StatsFilter, StatsSummary, TagRecord},
+    budgets::{BudgetDetail, BudgetRecord, BudgetSummary, StatsFilter, StatsSummary, TagBudgetStat, TagRecord},
     DbState,
 };
 
@@ -150,6 +150,17 @@ pub fn get_stats_summary(
 ) -> CmdResult<StatsSummary> {
     let conn = state.0.lock().map_err(|e| e.to_string())?;
     db::budgets::get_stats_summary(&conn, filter).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn get_tag_budget_stats(
+    filter: StatsFilter,
+    tag_id: i32,
+    state: State<'_, DbState>,
+) -> CmdResult<Vec<TagBudgetStat>> {
+    let conn = state.0.lock().map_err(|e| e.to_string())?;
+    db::budgets::get_tag_budget_stats(&conn, &filter, tag_id).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
