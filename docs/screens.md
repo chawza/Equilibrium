@@ -155,26 +155,31 @@ Three display states controlled by whether content exists and whether the user h
 
 **Max-width:** 720px, centered
 
-Header: "Stats" + right caption "All-time · N budgets"
+Header: "Stats" + right caption with the budgets covered, e.g. "Last 6 · 6 budgets" or "Chosen budgets · 3 budgets"
 
 **Filter card** (always visible, above all charts):
 
-Three filter rows inside a card (`padding: 16px 20px`). Header row: "Filter" label (left) + "Clear all" button (right, only when filter is active).
+Four filter rows inside a card (`padding: 16px 20px`). Header row: "Filter" label (left) + "Clear all" button (right, only when a tag or type filter is active; it keeps the budgets row).
 
+- **Budgets row** (`label: "Budgets"`) — segmented control: All / Last 3 / Last 6 (default) / Last 12 / Choose…, newest by start date. "Include plans" checkbox on the right, off by default, hidden for Choose…
+  - Choose… opens a 360px popover: search box (matches name or dates), one checkbox row per budget with dates and status, "N budgets chosen", and Done. It starts from the budgets already on screen; ticks stay while searching.
 - **Include row** (`label: "Include"`) — AND-tag filter. Removable `TagBadge` pills + "Add tag" dropdown. Dropdown is guided: only shows tags present on currently-matching records (adding one always keeps at least one match). When ≥2 tags selected, shows caption "records with all N". Empty = no tag filter.
 - **Exclude row** (`label: "Exclude"`) — OR-drop filter. `ExcludeChip` pills (strikethrough, muted) + "Hide tag" dropdown. Records carrying ANY excluded tag are removed from the result. Placeholder caption "e.g. hide unconfirmed records" when empty.
 - **Type row** (`label: "Type"`) — `RecordTypeToggle` segmented control: All / Inflow / Outflow.
 
 Footer (below a border): live match count — `"X of Y records match · across Z budgets"` when filter is active; `"Y records"` when inactive. Green dot when matches > 0, muted dot when 0.
 
-Filter state persists to `localStorage('eq_statsFilter')` as `{ tagIds: string[], excludeTagIds: string[], recordType: 'all'|'inflow'|'outflow' }`. Replaces the old `eq_statsTags` key on first read.
+Filter state persists to `localStorage('eq_statsFilter')` as `{ tagIds: string[], excludeTagIds: string[], recordType: 'all'|'inflow'|'outflow', scope: { range, includePlans, chosenIds } }`. Replaces the old `eq_statsTags` key on first read.
 
 **Empty state** (when matchCount === 0):
 - Centered card with chart icon, "No records match this filter" heading, contextual explanation (adapts to which filter axes are active), "Clear filters" outline button.
 
+**No budget in scope:** one card says to choose a budget, or to turn on "Include plans" when there are only plans.
+
 **Summary tiles** (2-column grid, gap 10px; only shown when matchCount > 0):
 - Total inflow tile: `+Rp X.XXX.XXX` in inflow color (17px/600). Dims to opacity 0.5 when type = 'outflow'.
 - Total outflow tile: `−Rp X.XXX.XXX` in outflow color. Dims to opacity 0.5 when type = 'inflow'.
+- Each tile has a caption "Rp X average per budget", over the budgets covered.
 
 **Inflow vs Outflow card** (only shown when matchCount > 0):
 - Title: "Inflow vs Outflow" normally; "Inflow by lifecycle" when type = inflow; "Outflow by lifecycle" when type = outflow.
@@ -188,10 +193,16 @@ Filter state persists to `localStorage('eq_statsFilter')` as `{ tagIds: string[]
 **Breakdown by Tag card** (only shown when matchCount > 0):
 - Title: "Breakdown by Tag" when no include tags active; "Co-occurring Tags" when include tags are set (included tags are excluded from this chart — they'd be at 100% and add noise).
 - Tag count caption top-right.
-- Horizontal bar chart per tag: `[TagBadge 90px] [TagSplitBar] [amount 100px]`
+- Horizontal bar chart per tag: `[TagBadge 90px] [TagSplitBar] [amount 100px] [chevron]`. Each row is a button that opens the tag panel.
 - Bar max is the highest single-tag total in the current filtered set.
 - Legend adapts to active type filter (hides the irrelevant color swatch).
 - Empty state caption when no tags in filtered set.
+
+**Tag panel** (360px, right side, scrolls on its own):
+- Tag badge, close button, total, and "Rp X average over N budgets" (budgets that use the tag).
+- One row per budget, newest first: name, amount, dates, thin bar. A row opens that budget. "Not used in N other budgets." closes the list.
+- Another tag row switches the panel. The same row, the close button or Escape closes it.
+- From 1200px window width it sits beside the page. Below that it slides over it.
 
 ---
 

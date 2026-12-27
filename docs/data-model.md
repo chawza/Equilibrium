@@ -216,7 +216,8 @@ Which budget a group goes into:
 
 **Stats** (client-side aggregation; command returns pre-computed summary)
 ```
-get_stats_summary(tagIds[], excludeTagIds[], recordType)  → StatsSummary
+get_stats_summary(filter)                                → StatsSummary
+get_tag_budget_stats(filter, tagId)                      → TagBudgetStat[]
 list_records_by_tag(tagId)                               → BudgetRecord[]
 ```
 

@@ -1,6 +1,10 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { commands, type StatsSummary, type TagStat } from '$lib/bindings';
+	import { ChevronRight } from '@lucide/svelte';
+	import type { StatsSummary, TagBudgetStat, TagStat } from '$lib/bindings';
+	import { commands } from '$lib/ipc';
+	import { unwrap } from '$lib/utils/ipc';
+	import { average, budgetsInScope, countOf, parseScope, scopeLabel, type BudgetScope } from '$lib/utils/stats-scope';
 	import { tagsStore } from '$lib/stores/tags.svelte';
 	import { budgetsStore } from '$lib/stores/budgets.svelte';
 	import { formatCurrency } from '$lib/utils/format';
@@ -8,6 +12,8 @@
 	import { themeStore } from '$lib/stores/theme.svelte';
 	import TagBadge from '$lib/components/TagBadge.svelte';
 	import TagSplitBar from '$lib/components/TagSplitBar.svelte';
+	import StatsBudgetPicker from '$lib/components/StatsBudgetPicker.svelte';
+	import TagBudgetPanel from '$lib/components/TagBudgetPanel.svelte';
 	import type { Tag, ColorKey, BudgetStatus } from '$lib/types';
 
 	// ── Lifecycle ordering ───────────────────────────────────────────────────────
@@ -29,6 +35,7 @@
 		tagIds: number[];
 		excludeTagIds: number[];
 		recordType: RecordTypeFilter;
+		scope: BudgetScope;
 	}
 
 	function loadFilter(): FilterState {
@@ -44,19 +51,14 @@
 				const recordType = ['all', 'inflow', 'outflow'].includes(raw.recordType)
 					? (raw.recordType as RecordTypeFilter)
 					: 'all';
-				return { tagIds, excludeTagIds, recordType };
+				return { tagIds, excludeTagIds, recordType, scope: parseScope(raw.scope) };
 			}
 		} catch {
 			// ignore
 		}
 		// Discard the old Phase 7 key on first read.
 		try { localStorage.removeItem('eq_statsTags'); } catch { /* ignore */ }
-		return { tagIds: [], excludeTagIds: [], recordType: 'all' };
-	}
-
-	function unwrap<T>(result: { status: 'ok'; data: T } | { status: 'error'; error: string }): T {
-		if (result.status === 'ok') return result.data;
-		throw new Error(result.error);
+		return { tagIds: [], excludeTagIds: [], recordType: 'all', scope: parseScope(null) };
 	}
 
 	// ── Filter state ─────────────────────────────────────────────────────────────
@@ -71,37 +73,72 @@
 	let summary = $state<StatsSummary | null>(null);
 	let summaryLoading = $state(false);
 
-	// Re-fetch whenever filter state changes.
-	$effect(() => {
-		// Read all filter fields to track them as dependencies.
-		const tagIds = filter.tagIds;
-		const excludeTagIds = filter.excludeTagIds;
-		const recordType = filter.recordType;
+	let totalRecordCount = $state(0); // before the tag and type filters, for the match-count caption
 
+	const scopedBudgets = $derived(budgetsInScope(budgetsStore.list, filter.scope));
+	const query = $derived({
+		tagIds: filter.tagIds,
+		excludeTagIds: filter.excludeTagIds,
+		recordType: filter.recordType === 'all' ? null : filter.recordType,
+		budgetIds: scopedBudgets.map((budget) => budget.id),
+	});
+
+	// Re-fetch whenever the filter or the budgets in scope change. A slower, older answer is dropped.
+	$effect(() => {
+		const current = query;
+		let stale = false;
 		summaryLoading = true;
-		commands.getStatsSummary({
-			tagIds,
-			excludeTagIds,
-			recordType: recordType === 'all' ? null : recordType,
-		}).then((result) => {
-			try {
-				summary = unwrap(result);
-			} catch {
-				summary = null;
-			}
-			summaryLoading = false;
-		});
+		Promise.all([
+			commands.getStatsSummary(current),
+			commands.getStatsSummary({ ...current, tagIds: [], excludeTagIds: [], recordType: null }),
+		])
+			.then(([matching, everything]) => {
+				if (stale) return;
+				summary = unwrap(matching);
+				totalRecordCount = unwrap(everything).matchCount;
+			})
+			.catch(() => {
+				if (!stale) summary = null;
+			})
+			.finally(() => {
+				if (!stale) summaryLoading = false;
+			});
+		return () => (stale = true);
 	});
 
-	// ── Unfiltered total (for the match-count caption) ───────────────────────────
-	let totalRecordCount = $state(0);
+	// ── Tag panel: one tag, budget by budget ─────────────────────────────────────
+	let panelTagId = $state<number | null>(null);
+	let panelStats = $state<TagBudgetStat[] | null>(null);
+	// Gone when the filter leaves no record with this tag.
+	const panelTag = $derived(summary?.byTag.find((ts) => ts.tagId === panelTagId));
+
 	$effect(() => {
-		commands.getStatsSummary({ tagIds: [], excludeTagIds: [], recordType: null }).then((result) => {
-			try {
-				totalRecordCount = unwrap(result).matchCount;
-			} catch { /* ignore */ }
-		});
+		if (panelTagId === null) return;
+		let stale = false;
+		commands
+			.getTagBudgetStats(query, panelTagId)
+			.then((result) => {
+				if (!stale) panelStats = unwrap(result);
+			})
+			.catch(() => {
+				if (!stale) closePanel();
+			});
+		return () => (stale = true);
 	});
+
+	function closePanel() {
+		panelTagId = null;
+		panelStats = null;
+	}
+
+	function togglePanel(tagId: number) {
+		if (panelTagId === tagId) {
+			closePanel();
+			return;
+		}
+		panelStats = null;
+		panelTagId = tagId;
+	}
 
 	// ── Dropdown state ────────────────────────────────────────────────────────────
 	let addOpen = $state(false);
@@ -193,7 +230,7 @@
 	}
 
 	function clearAll() {
-		filter = { tagIds: [], excludeTagIds: [], recordType: 'all' };
+		filter = { ...filter, tagIds: [], excludeTagIds: [], recordType: 'all' };
 		addOpen = false;
 		excludeOpen = false;
 	}
@@ -229,7 +266,7 @@
 	<div style="display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 18px;">
 		<h1 class="text-page-title">Stats</h1>
 		<span class="text-caption">
-			All-time · {budgetCount} budget{budgetCount !== 1 ? 's' : ''}
+			{scopeLabel(filter.scope.range)} · {countOf(scopedBudgets.length, 'budget')}
 		</span>
 	</div>
 
@@ -269,9 +306,19 @@
 			</div>
 
 			<div style="display: flex; flex-direction: column; gap: 12px;">
+				<!-- Budgets row -->
+				<div style="display: flex; align-items: center; gap: 14px;">
+					<span style="width: 58px; flex-shrink: 0; font-size: 12px; font-weight: 500; color: hsl(var(--muted-foreground));">Budgets</span>
+					<StatsBudgetPicker
+						budgets={budgetsStore.list}
+						scope={filter.scope}
+						onchange={(scope) => (filter = { ...filter, scope })}
+					/>
+				</div>
+
 				<!-- Include row -->
 				<div style="display: flex; align-items: flex-start; gap: 14px;">
-					<span style="width: 52px; flex-shrink: 0; padding-top: 4px; font-size: 12px; font-weight: 500; color: hsl(var(--muted-foreground));">Include</span>
+					<span style="width: 58px; flex-shrink: 0; padding-top: 4px; font-size: 12px; font-weight: 500; color: hsl(var(--muted-foreground));">Include</span>
 					<div style="display: flex; flex-wrap: wrap; gap: 6px; align-items: center; flex: 1;">
 						{#each includeTags as t}
 							{@const tag: Tag = { id: t.id, name: t.name, color: t.color as ColorKey }}
@@ -338,7 +385,7 @@
 
 				<!-- Exclude row -->
 				<div style="display: flex; align-items: flex-start; gap: 14px;">
-					<span style="width: 52px; flex-shrink: 0; padding-top: 4px; font-size: 12px; font-weight: 500; color: hsl(var(--muted-foreground));">Exclude</span>
+					<span style="width: 58px; flex-shrink: 0; padding-top: 4px; font-size: 12px; font-weight: 500; color: hsl(var(--muted-foreground));">Exclude</span>
 					<div style="display: flex; flex-wrap: wrap; gap: 6px; align-items: center; flex: 1;">
 						{#each excludeTags as t}
 							{@const cs = tagStyle(t.color as ColorKey, isDark)}
@@ -430,7 +477,7 @@
 
 				<!-- Type axis -->
 				<div style="display: flex; align-items: center; gap: 14px;">
-					<span style="width: 52px; flex-shrink: 0; font-size: 12px; font-weight: 500; color: hsl(var(--muted-foreground));">Type</span>
+					<span style="width: 58px; flex-shrink: 0; font-size: 12px; font-weight: 500; color: hsl(var(--muted-foreground));">Type</span>
 					<!-- Segmented control -->
 					<div style="display: inline-flex; background: hsl(var(--secondary)); border-radius: 8px; padding: 3px; gap: 2px;">
 						{#each ([['all', 'All', null], ['inflow', 'Inflow', 'var(--inflow)'], ['outflow', 'Outflow', 'var(--outflow)']] as const) as [id, label, color]}
@@ -482,8 +529,22 @@
 			</div>
 		</div>
 
+		{#if scopedBudgets.length === 0}
+			<!-- ── No budget in scope ───────────────────────────────────────────── -->
+			<div
+				class="text-caption"
+				style="
+					background: hsl(var(--card)); border: 1px solid hsl(var(--border));
+					border-radius: var(--radius); padding: 48px 24px; text-align: center;
+				"
+			>
+				{filter.scope.range === 'chosen'
+					? 'Choose at least one budget to see its stats.'
+					: 'You only have plans so far. Turn on "Include plans" to see them here.'}
+			</div>
+
 		<!-- ── Empty state (no records match) ─────────────────────────────────── -->
-		{#if !summaryLoading && summary !== null && summary.matchCount === 0 && filterActive}
+		{:else if !summaryLoading && summary !== null && summary.matchCount === 0 && filterActive}
 			<div
 				style="
 					background: hsl(var(--card)); border: 1px solid hsl(var(--border));
@@ -542,6 +603,9 @@
 					<div class="text-amount" style="font-size: 17px; font-weight: 600; letter-spacing: -0.02em; color: hsl(var(--inflow));">
 						+ {formatCurrency(summary.totalInflow)}
 					</div>
+					<div class="text-caption" style="margin-top: 4px; font-variant-numeric: tabular-nums;">
+						{formatCurrency(average(summary.totalInflow, scopedBudgets.length))} average per budget
+					</div>
 				</div>
 				<!-- Outflow tile -->
 				<div
@@ -554,6 +618,9 @@
 					<div class="text-caption" style="margin-bottom: 6px;">Total outflow</div>
 					<div class="text-amount" style="font-size: 17px; font-weight: 600; letter-spacing: -0.02em; color: hsl(var(--outflow));">
 						− {formatCurrency(summary.totalOutflow)}
+					</div>
+					<div class="text-caption" style="margin-top: 4px; font-variant-numeric: tabular-nums;">
+						{formatCurrency(average(summary.totalOutflow, scopedBudgets.length))} average per budget
 					</div>
 				</div>
 			</div>
@@ -658,7 +725,7 @@
 						margin-top: 16px; padding-top: 12px; border-top: 1px solid hsl(var(--border));
 					"
 				>
-					{#each (['closed', 'active', 'plan'] as const) as st}
+					{#each (['closed', 'active', 'plan'] as const).filter((status) => scopedBudgets.some((budget) => budget.status === status)) as st}
 						<div style="display: flex; align-items: center; gap: 5px;">
 							<div style="width: 11px; height: 11px; border-radius: 2px; background: hsl(var(--foreground)); opacity: {STATUS_OPACITY[st]};"></div>
 							<span class="text-caption">{STATUS_LABEL[st]}</span>
@@ -692,11 +759,19 @@
 					</div>
 				{:else}
 					<div>
-						<div style="display: flex; flex-direction: column; gap: 8px;">
+						<div style="display: flex; flex-direction: column;">
 							{#each summary.byTag as ts}
 								{@const total = ts.inflow + ts.outflow}
 								{@const tag = tagStatToTag(ts)}
-								<div style="display: flex; align-items: center; gap: 10px;">
+								<button
+									type="button"
+									class="tag-row"
+									class:selected={panelTagId === ts.tagId}
+									data-tag-name={ts.tagName}
+									aria-expanded={panelTagId === ts.tagId}
+									aria-label="Show {ts.tagName} by budget, {formatCurrency(total)}"
+									onclick={() => togglePanel(ts.tagId)}
+								>
 									<div style="width: 90px; flex-shrink: 0;">
 										<TagBadge {tag} />
 									</div>
@@ -704,7 +779,8 @@
 									<span class="text-amount" style="width: 100px; text-align: right; flex-shrink: 0; font-size: 13px;">
 										{formatCurrency(total)}
 									</span>
-								</div>
+									<ChevronRight size={14} style="flex-shrink: 0; color: hsl(var(--muted-foreground));" />
+								</button>
 							{/each}
 						</div>
 
@@ -735,3 +811,31 @@
 		{/if}
 	{/if}
 </div>
+
+{#if panelTag && panelStats}
+	<TagBudgetPanel tag={tagStatToTag(panelTag)} budgets={scopedBudgets} stats={panelStats} onclose={closePanel} />
+{/if}
+
+<style>
+	.tag-row {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		width: calc(100% + 20px);
+		margin: 0 -10px;
+		padding: 4px 6px 4px 10px;
+		border: none;
+		border-radius: 6px;
+		background: transparent;
+		color: hsl(var(--foreground));
+		font-family: inherit;
+		text-align: left;
+		cursor: pointer;
+	}
+	.tag-row:hover {
+		background: hsl(var(--accent) / 0.6);
+	}
+	.tag-row.selected {
+		background: hsl(var(--accent));
+	}
+</style>

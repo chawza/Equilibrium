@@ -1,0 +1,94 @@
+# fixture: 39-stats-by-budget.sql
+# url: /stats
+# Stats covers the newest budgets by default, a hand-picked set on request, and
+# shows one tag budget by budget in a side panel.
+
+[scenario]
+name = "39 stats by budget"
+fail_fast = true
+
+[[step]]
+name = "wait for the tag rows"
+action = "wait"
+selector = '.tag-row[data-tag-name="food"]'
+timeout_ms = 5000
+
+[[step]]
+name = "default is the last 6 without plans"
+action = "eval"
+script = '''
+var text = document.querySelector('main').textContent.replace(/\s+/g, ' ');
+if (!text.includes('Last 6 · 3 budgets')) throw new Error('scope caption missing');
+if (!text.includes('Rp 200.000 average per budget')) throw new Error('outflow average missing');
+'ok'
+'''
+
+[[step]]
+name = "open the food panel"
+action = "click"
+target = '.tag-row[data-tag-name="food"]'
+
+[[step]]
+name = "wait for the panel"
+action = "wait"
+selector = '[data-e2e="tag-budget-panel"]'
+timeout_ms = 5000
+
+[[step]]
+name = "panel lists food per budget"
+action = "eval"
+script = '''
+var text = document.querySelector('[data-e2e="tag-budget-panel"]').textContent.replace(/\s+/g, ' ');
+if (!text.includes('Rp 500.000')) throw new Error('total missing: ' + text);
+if (!text.includes('Rp 250.000 average over 2 budgets')) throw new Error('average missing: ' + text);
+if (!text.includes('Not used in 1 other budget.')) throw new Error('unused budgets missing: ' + text);
+'ok'
+'''
+
+[[step]]
+name = "choose budgets by hand"
+action = "click"
+target = '[data-range="chosen"]'
+
+[[step]]
+name = "search by date"
+action = "fill"
+target = '[aria-label="Search budgets"]'
+value = "sep 30"
+
+[[step]]
+name = "only September is listed, untick it"
+action = "eval"
+script = '''
+var rows = document.querySelectorAll('[aria-label="Choose budgets"] [role="checkbox"]');
+if (rows.length !== 1 || !rows[0].textContent.includes('September')) throw new Error('found ' + rows.length + ' budgets');
+if (rows[0].getAttribute('aria-checked') !== 'true') throw new Error('should start from the budgets on screen');
+rows[0].click();
+'ok'
+'''
+
+[[step]]
+name = "wait for September to be unticked"
+action = "wait"
+selector = '[aria-label="Choose budgets"] [role="checkbox"][aria-checked="false"]'
+timeout_ms = 5000
+
+[[step]]
+name = "scope is now two budgets"
+action = "eval"
+script = '''
+if (!document.querySelector('main').textContent.replace(/\s+/g, ' ').includes('Chosen budgets · 2 budgets')) throw new Error('scope caption not updated');
+'ok'
+'''
+
+[[step]]
+name = "close the panel"
+action = "click"
+target = '[aria-label="Close panel"]'
+
+[[step]]
+name = "wait for the panel to close"
+action = "wait"
+selector = '[data-e2e="tag-budget-panel"]'
+gone = true
+timeout_ms = 5000

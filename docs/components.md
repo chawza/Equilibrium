@@ -29,6 +29,9 @@ All live in `src/lib/components/`.
 | `ThemeSwitch.svelte` | Toggle switch for dark/light theme — reads/writes `localStorage('eq_theme')` via the theme store. |
 | `KeyboardShortcutDialog.svelte` | Modal listing all keyboard shortcuts available in the app. |
 | `TagSplitBar.svelte` | Dual-color horizontal bar used in Stats "Breakdown by Tag". Renders an outflow segment + inflow segment proportionally within a single bar track. Total bar width is relative to `max` prop. Hover a segment → tooltip (label + amount). 1.5px inset divider between segments. When only one type is in the filtered set, naturally collapses to a single-color bar. |
+| `StatsBudgetPicker.svelte` | Budgets row of the Stats filter: range control, "Include plans", and the searchable Choose… popover. |
+| `TagBudgetPanel.svelte` | Stats side panel: one tag's total, average and amount per budget. |
+| `CheckMark.svelte` | 16px checkbox box, drawn inside a `role="checkbox"` button. |
 | `BudgetNotes.svelte` | Collapsible markdown notes field on the Budget Form. Three idle states: empty (faint "Add a note" button), collapsed (one-line text summary + chevron), expanded (rendered markdown + edit/collapse affordances). Edit mode: left rail border, auto-resizing textarea + Save button; Save and Esc both save; a rejected note stays open with the reason. Supports headings, lists, bold, italic, code, blockquote, links, and `---` dividers. |
 | `Pager.svelte` | Range caption ("1–6 of 21 budgets") + previous/next buttons around "Page 1 of 4". Used below the budget list. |
 | `DuplicateBudgetModal.svelte` | Centered modal for duplicating a budget — editable name (defaults to "{name} (copy)"), start/end date inputs, validation. Triggered from the dashboard context menu. |
