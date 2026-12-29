@@ -62,15 +62,11 @@ The generated `bindings.ts` wraps fallible commands in a tagged union via `typed
 listTags: () => Promise<{ status: "ok"; data: TagWithUsage[] } | { status: "error"; error: string }>
 ```
 
-Calling `await commands.listTags()` returns the wrapper object, not the array. You must unwrap it. Add a helper in any store that calls these commands:
+Calling `await commands.listTags()` returns the wrapper object, not the array. You must unwrap it with the shared helper:
 
 ```typescript
-function unwrap<T>(result: { status: 'ok'; data: T } | { status: 'error'; error: string }): T {
-    if (result.status === 'ok') return result.data;
-    throw new Error(result.error);
-}
+import { unwrap } from '$lib/utils/ipc';
 
-// Usage:
 this.list = unwrap(await commands.listTags());
 ```
 
