@@ -7,9 +7,9 @@
 The plugin is integrated in debug builds only:
 
 - `src-tauri/Cargo.toml` — `tauri-plugin-pilot`
-- `src-tauri/capabilities/default.json` — `pilot:default` permission
+- `src-tauri/capabilities-dev/pilot.json` — `pilot:default` permission, loaded only in debug builds
 - `src-tauri/src/lib.rs` — `tauri_plugin_pilot::init()` under `#[cfg(debug_assertions)]`
-- `src-tauri/src/commands/data.rs` — `EQUILIBRIUM_DB` env var support in `db_path` helper
+- `src-tauri/src/db/mod.rs` — `EQUILIBRIUM_DB` env var support in `resolve_db_path`
 
 Keep the plugin version pinned to the installed CLI version:
 
@@ -103,16 +103,3 @@ The icon-only sidebar buttons have `aria-label` attributes, so stable selectors 
 ```
 
 Refs (`@e1`, `@e2`, …) are reset on every `snapshot`, so use them within a single interaction cycle or fall back to selectors in scenarios.
-
-## E2E test runner
-
-The E2E tests use a shell-based runner (`e2e/run-all.sh`) with `tauri-pilot` CLI commands and explicit `sleep` delays. See `e2e/` directory structure.
-
-**Prerequisites:**
-1. App running with test DB: `EQUILIBRIUM_DB=/tmp/eq-test.db npm run tauri dev`
-2. Onboarding skipped: `tauri-pilot storage set eq_toured true`
-
-**Run all tests:**
-```bash
-bash e2e/run-all.sh
-```
