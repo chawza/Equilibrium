@@ -7,6 +7,7 @@
 	import ConfirmPopover from './ConfirmPopover.svelte';
 	import { commands } from '$lib/bindings';
 	import { tagsStore } from '$lib/stores/tags.svelte';
+	import { caretAtPoint } from '$lib/utils/caret';
 	import { formatCurrency, parseAmount, groupDigits, regroupAmount } from '$lib/utils/format';
 	import { registerOpenEdit, singleFlight } from '$lib/utils/open-edits';
 	import type { Record as BudgetRec, RecordType, Tag } from '$lib/types';
@@ -190,6 +191,20 @@
 		editAmount = value;
 	}
 
+	/**
+	 * Clicking an amount to open the row and then clicking the field counts as a double
+	 * click, which selects the whole amount, so the next Backspace would clear it.
+	 * Place the cursor instead. A double click inside the open field still selects all.
+	 */
+	function handleAmountMouseDown(e: MouseEvent) {
+		const input = e.currentTarget as HTMLInputElement;
+		if (e.button !== 0 || e.detail < 2 || document.activeElement === input) return;
+		e.preventDefault();
+		const position = caretAtPoint(input, e.clientX);
+		input.focus();
+		input.setSelectionRange(position, position);
+	}
+
 	let accentColor = $derived(type === 'inflow' ? 'hsl(var(--inflow))' : 'hsl(var(--outflow))');
 </script>
 
@@ -265,6 +280,7 @@
 					value={editAmount}
 					placeholder="0"
 					oninput={handleAmountInput}
+					onmousedown={handleAmountMouseDown}
 					onkeydown={handleKeyDown}
 					aria-invalid={amountInvalid}
 					style="

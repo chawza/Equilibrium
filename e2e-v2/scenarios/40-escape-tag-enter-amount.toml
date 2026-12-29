@@ -46,6 +46,22 @@ selector = 'input[inputmode="numeric"]'
 timeout_ms = 5000
 
 [[step]]
+name = "a quick second click places the cursor instead of selecting the amount"
+action = "eval"
+script = '''
+(function () {
+  const input = document.querySelector('input[inputmode="numeric"]');
+  const box = input.getBoundingClientRect();
+  const click = new MouseEvent('mousedown', { bubbles: true, cancelable: true, detail: 2, clientX: box.right - 2, clientY: box.top + 5 });
+  input.dispatchEvent(click);
+  if (!click.defaultPrevented) throw new Error('the double click would select the amount');
+  if (document.activeElement !== input) throw new Error('the amount has no focus');
+  if (input.selectionStart !== input.value.length || input.selectionEnd !== input.value.length) throw new Error('cursor is at ' + input.selectionStart);
+  return 'ok';
+})()
+'''
+
+[[step]]
 name = "typing over the first digit keeps the cursor there"
 action = "eval"
 script = '''
