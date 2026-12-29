@@ -174,7 +174,7 @@
 				</div>
 				<div class="text-section-heading" style="font-size: 20px; margin-top: 30px; margin-bottom: 8px;">Inflow &amp; Outflow</div>
 				<div class="text-caption" style="font-size: 14.5px; line-height: 1.6; text-wrap: pretty; max-width: 360px;">
-					Every budget is a T-account: money in on the left, money out on the right. The balance is always visible.
+					Every budget is a T-account: money in on the left, money out on the right.
 				</div>
 			</div>
 

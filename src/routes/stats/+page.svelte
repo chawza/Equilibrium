@@ -739,7 +739,7 @@
 							<span class="text-caption">{STATUS_LABEL[st]}</span>
 						</div>
 					{/each}
-					<span class="text-caption" style="opacity: 0.65;">· fade = projected, solid = realized · hover a segment for its value</span>
+					<span class="text-caption" style="opacity: 0.65;">· Solid: closed budgets. Faded: active budgets and plans. · hover a segment for its value</span>
 				</div>
 			</div>
 

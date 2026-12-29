@@ -463,9 +463,9 @@
 										"
 									>
 										{#if isInflow}
-											<ArrowDown size={13} />
-										{:else}
 											<ArrowUp size={13} />
+										{:else}
+											<ArrowDown size={13} />
 										{/if}
 									</span>
 									<span
