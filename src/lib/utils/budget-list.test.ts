@@ -10,7 +10,7 @@ function makeBudget(
 ): BudgetSummary {
 	return {
 		id, name: `Budget ${id}`, startDate, endDate, status,
-		createdAt: startDate, totalInflow: 0, totalOutflow: 0,
+		createdAt: startDate, recordCount: 0, totalInflow: 0, totalOutflow: 0,
 		openOutflowCount: 0,
 		openOutflow: 0,
 	};

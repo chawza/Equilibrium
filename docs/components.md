@@ -36,7 +36,7 @@ All live in `src/lib/components/`.
 | `Pager.svelte` | Range caption ("1–6 of 21 budgets") + previous/next buttons around "Page 1 of 4". Used below the budget list. |
 | `DuplicateBudgetModal.svelte` | Centered modal for duplicating a budget — editable name (defaults to "{name} (copy)"), start/end date inputs, validation. Triggered from the dashboard context menu. |
 | `CloseBudgetModal.svelte` | Centered modal shown when an active budget is closed with records that are not done. |
-| `DeleteBudgetModal.svelte` | Centered modal for deleting a budget — names the budget, destructive confirm. Triggered from the dashboard context menu. |
+| `DeleteBudgetModal.svelte` | Centered modal for deleting a budget — names the budget and its record count, destructive confirm. Triggered from the dashboard context menu. |
 | `BudgetContextMenu.svelte` | Fixed-position right-click context menu anchored at cursor (clamped to viewport). Items: Duplicate and Delete (destructive). Closes on outside click / Escape / scroll. |
 | `TourModal.svelte` | 3-slide first-launch tour modal (560px). Slides: Budgets, Inflow & Outflow, Tags. Arrow-key navigation + progress dots. Shown once via `eq_toured` localStorage key. Part of `onboarding/` directory. |
 | `BudgetGuideModal.svelte` | First empty-budget guide modal (440px). Mini T-account diagram + 3-step walkthrough. Shown once via `eq_budget_guided` localStorage key. Part of `onboarding/` directory. |

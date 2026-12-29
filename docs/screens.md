@@ -65,7 +65,7 @@ Budget cards in a single column, gap `10px`. Sort order inside a year: `active (
 
 **Interactions:**
 - Click card → `/budget/:id`
-- Right-click card → context menu: Duplicate (dialog with name and dates) and Delete (confirm dialog)
+- Right-click card → context menu: Duplicate (dialog with name and dates) and Delete (confirm dialog that says how many records go with the budget)
 - "New budget" → `create_budget` with current month name + first/last of month → navigate to form
 
 ---
@@ -259,8 +259,8 @@ Changes must propagate immediately across all budgets and records.
 - Keyboard Shortcuts (Keyboard icon + "View" outline button) → opens `KeyboardShortcutDialog`
 
 **Danger Zone** (card with `border-color: hsl(var(--destructive) / 0.2)`)
-- "Reset all data" + description + destructive button
-- Confirmation: inline replacement — hide the button, show "Are you sure? [Cancel] [Confirm]" — no AlertDialog
+- "Reset all data" + "Permanently deletes all budgets, records and tags. Back up first." + destructive button
+- Confirmation: inline replacement — hide the button, show "Are you sure? [Cancel] [Delete everything]" — no AlertDialog
 
 **About**
 - Logo (36×36) + "Equilibrium" (15px/600) + version caption

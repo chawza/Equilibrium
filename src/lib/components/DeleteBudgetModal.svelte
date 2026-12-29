@@ -6,20 +6,18 @@
 
 	interface Props {
 		budget: BudgetSummary;
-		/** Total record count, provided by caller from the summary list (no records in BudgetSummary). */
-		recordCount?: number;
 		oncancel: () => void;
 		onconfirm: () => void;
 	}
 
-	let { budget, recordCount = 0, oncancel, onconfirm }: Props = $props();
+	let { budget, oncancel, onconfirm }: Props = $props();
 
 	onMount(() => dismissOnEscape(() => oncancel()));
 
 	const recordLabel = $derived(
-		recordCount > 0
-			? ` and its ${recordCount} record${recordCount !== 1 ? 's' : ''}`
-			: ''
+		budget.recordCount === 0
+			? ' (no records)'
+			: ` and its ${budget.recordCount} record${budget.recordCount === 1 ? '' : 's'}`
 	);
 </script>
 

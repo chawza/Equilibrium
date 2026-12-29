@@ -37,6 +37,7 @@ function summaryTotals(records: readonly BudgetRec[]) {
 	const inflow = columnProgress(records.filter((record) => record.type === 'inflow'));
 	const outflow = columnProgress(records.filter((record) => record.type === 'outflow'));
 	return {
+		recordCount: records.length,
 		totalInflow: inflow.total,
 		totalOutflow: outflow.total,
 		openOutflowCount: outflow.openCount,
