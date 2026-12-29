@@ -8,6 +8,7 @@
 	import { tagsStore } from '$lib/stores/tags.svelte';
 	import { budgetsStore } from '$lib/stores/budgets.svelte';
 	import { formatCurrency } from '$lib/utils/format';
+	import { dismissOnEscape } from '$lib/utils/dismiss';
 	import { tagStyle } from '$lib/constants/tag-colors';
 	import { themeStore } from '$lib/stores/theme.svelte';
 	import TagBadge from '$lib/components/TagBadge.svelte';
@@ -146,6 +147,13 @@
 
 	let addDropdownEl = $state<HTMLDivElement | undefined>(undefined);
 	let excludeDropdownEl = $state<HTMLDivElement | undefined>(undefined);
+
+	$effect(() => {
+		if (addOpen) return dismissOnEscape(() => (addOpen = false));
+	});
+	$effect(() => {
+		if (excludeOpen) return dismissOnEscape(() => (excludeOpen = false));
+	});
 
 	function handleOutsideClick(e: MouseEvent) {
 		if (addDropdownEl && !addDropdownEl.contains(e.target as Node)) addOpen = false;

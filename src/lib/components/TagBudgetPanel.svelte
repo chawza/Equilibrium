@@ -1,5 +1,7 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import { X } from '@lucide/svelte';
+	import { dismissOnEscape } from '$lib/utils/dismiss';
 	import TagBadge from '$lib/components/TagBadge.svelte';
 	import { dateFormatStore } from '$lib/stores/dateformat.svelte';
 	import { formatCurrency, formatDate } from '$lib/utils/format';
@@ -33,12 +35,8 @@
 		return hasInflow ? 'hsl(var(--inflow))' : 'hsl(var(--outflow))';
 	});
 
-	function handleKeydown(e: KeyboardEvent) {
-		if (e.key === 'Escape' && !e.defaultPrevented) onclose();
-	}
+	onMount(() => dismissOnEscape(() => onclose()));
 </script>
-
-<svelte:window onkeydown={handleKeydown} />
 
 <aside class="panel" aria-label="{tag.name} by budget" data-e2e="tag-budget-panel">
 	<div style="padding: 24px 20px 16px; border-bottom: 1px solid hsl(var(--border));">

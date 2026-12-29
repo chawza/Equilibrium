@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import { X } from '@lucide/svelte';
+	import { dismissOnEscape } from '$lib/utils/dismiss';
 
 	interface Props {
 		open: boolean;
@@ -10,6 +11,10 @@
 	}
 
 	let { open, onclose, width = 460, children }: Props = $props();
+
+	$effect(() => {
+		if (open) return dismissOnEscape(() => onclose());
+	});
 </script>
 
 {#if open}

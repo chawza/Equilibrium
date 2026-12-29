@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { X } from '@lucide/svelte';
+	import { dismissOnEscape } from '$lib/utils/dismiss';
 
 	interface Props {
 		open: boolean;
@@ -7,6 +8,10 @@
 	}
 
 	let { open, onclose }: Props = $props();
+
+	$effect(() => {
+		if (open) return dismissOnEscape(() => onclose());
+	});
 
 	const IS_MAC = (navigator as any).userAgentData?.platform === 'macOS'
 		|| /Mac|iPhone|iPad|iPod/.test(navigator.userAgent);

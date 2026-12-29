@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount, onDestroy } from 'svelte';
+	import { dismissOnEscape } from '$lib/utils/dismiss';
 	import { ALL_EMOJIS } from '$lib/constants/emoji';
 
 	interface Props {
@@ -18,6 +19,8 @@
 			onclose();
 		}
 	}
+
+	onMount(() => dismissOnEscape(() => onclose()));
 
 	onMount(() => {
 		document.addEventListener('mousedown', handleOutsideClick);

@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
+	import { dismissOnEscape } from '$lib/utils/dismiss';
 	import { formatCurrency } from '$lib/utils/format';
 	import type { ColumnProgress } from '$lib/utils/done-records';
 
@@ -23,12 +25,8 @@
 	);
 	const verb = $derived(inflow.openCount + outflow.openCount === 1 ? 'is' : 'are');
 
-	function handleKeydown(e: KeyboardEvent) {
-		if (e.key === 'Escape') { e.preventDefault(); oncancel(); }
-	}
+	onMount(() => dismissOnEscape(() => oncancel()));
 </script>
-
-<svelte:window onkeydown={handleKeydown} />
 
 <!-- svelte-ignore a11y_click_events_have_key_events -->
 <div

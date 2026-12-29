@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import CheckMark from '$lib/components/CheckMark.svelte';
+	import { dismissOnEscape } from '$lib/utils/dismiss';
 	import { dateFormatStore } from '$lib/stores/dateformat.svelte';
 	import { formatDate } from '$lib/utils/format';
 	import {
@@ -57,11 +58,9 @@
 		onchange({ ...scope, chosenIds });
 	}
 
-	function handleKeydown(e: KeyboardEvent) {
-		if (e.key !== 'Escape' || !open) return;
-		e.preventDefault();
-		open = false;
-	}
+	$effect(() => {
+		if (open) return dismissOnEscape(() => (open = false));
+	});
 
 	function handleOutsideClick(e: MouseEvent) {
 		if (pickerEl && !pickerEl.contains(e.target as Node)) open = false;
@@ -77,9 +76,7 @@
 	});
 </script>
 
-<!-- svelte-ignore a11y_no_static_element_interactions -->
 <div
-	onkeydown={handleKeydown}
 	style="flex: 1; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;"
 >
 	<div bind:this={pickerEl} style="position: relative; display: inline-flex;">

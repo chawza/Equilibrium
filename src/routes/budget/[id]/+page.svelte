@@ -348,13 +348,12 @@
 		BAL_AMBER
 	);
 
-	// ── Keyboard: Escape → back (only when nothing is in edit mode) ────────────
+	// ── Keyboard: Escape → back (only when nothing is open or in edit mode) ────────────
 	function handleBudgetFormKeydown(e: KeyboardEvent) {
 		if (e.key === 'Escape') {
-			// Skip if another handler (e.g. the global shortcut modal) already claimed this event.
-			if (e.defaultPrevented) return;
+			// An open popup or dialog takes Escape first (see utils/dismiss.ts).
 			// Defer to active editors — their input-level handlers fire first.
-			if (editingId !== null || editingName || editingDates || confirmingClose) return;
+			if (editingId !== null || editingName || editingDates) return;
 			const target = e.target as HTMLElement;
 			if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA') return;
 			goto('/');

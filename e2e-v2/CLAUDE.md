@@ -134,5 +134,5 @@ Step reference (0.7.2): `click`, `fill`, `type`, `press`, `select`, `check`,
 
 Same numbering as `e2e/CLAUDE.md` (01–32). Splits: 18a/18b (rename +
 propagation), 28a/28b (duplicate / delete), 32a/32b (autofocus + reload).
-36 scenario files ⇒ 33 logical tests (33 = budget tag filter, reusing fixture 29). Status Stepper popover interaction is
+45 scenario files (33 = budget tag filter, reusing fixture 29; 40 = Escape, Enter in tag search, amount cursor). Status Stepper popover interaction is
 still skipped (Svelte 5 programmatic-click limitation, same as v1).

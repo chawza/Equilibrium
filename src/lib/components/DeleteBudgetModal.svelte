@@ -1,5 +1,7 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import { Trash2 } from '@lucide/svelte';
+	import { dismissOnEscape } from '$lib/utils/dismiss';
 	import type { BudgetSummary } from '$lib/types';
 
 	interface Props {
@@ -12,9 +14,7 @@
 
 	let { budget, recordCount = 0, oncancel, onconfirm }: Props = $props();
 
-	function handleKeydown(e: KeyboardEvent) {
-		if (e.key === 'Escape') { e.stopPropagation(); oncancel(); }
-	}
+	onMount(() => dismissOnEscape(() => oncancel()));
 
 	const recordLabel = $derived(
 		recordCount > 0
@@ -29,7 +29,6 @@
 	role="dialog"
 	aria-modal="true"
 	tabindex="-1"
-	onkeydown={handleKeydown}
 	style="
 		position: fixed; inset: 0; z-index: 500;
 		display: flex; align-items: center; justify-content: center; padding: 24px;

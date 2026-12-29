@@ -1,5 +1,7 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import { Copy } from '@lucide/svelte';
+	import { dismissOnEscape } from '$lib/utils/dismiss';
 	import type { BudgetSummary } from '$lib/types';
 
 	interface Props {
@@ -26,9 +28,7 @@
 		onconfirm(trimmed, start, end);
 	}
 
-	function handleKeydown(e: KeyboardEvent) {
-		if (e.key === 'Escape') { e.stopPropagation(); oncancel(); }
-	}
+	onMount(() => dismissOnEscape(() => oncancel()));
 </script>
 
 <!-- svelte-ignore a11y_click_events_have_key_events -->
@@ -37,7 +37,6 @@
 	role="dialog"
 	aria-modal="true"
 	tabindex="-1"
-	onkeydown={handleKeydown}
 	style="
 		position: fixed; inset: 0; z-index: 500;
 		display: flex; align-items: center; justify-content: center; padding: 24px;
