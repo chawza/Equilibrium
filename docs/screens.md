@@ -77,6 +77,7 @@ Budget cards in a single column, gap `10px`. Sort order inside a year: `active (
 **Header:**
 - `ChevronLeft` ghost button (32×32, rounded-8) → back. Escape also goes back, but only when no popup, dialog or editor is open: Escape closes the top one first (`src/lib/utils/dismiss.ts`)
 - Budget name (`text-page-title`, inline-editable)
+- Editing the name or dates: Enter or the check button saves, Escape or the X cancels. Leaving the page saves an open name or dates first. If they can't be saved, the page stays, the editor stays open with what was typed, and the reason shows below it (12px, destructive)
 - Status badge (clickable → opens **Status Stepper popover**)
 - Date range caption below, `padding-left: 44px` (aligns past the back button)
 - Margin below: 6px then date caption then 28px gap before notes

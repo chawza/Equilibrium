@@ -15,7 +15,8 @@
 	import BudgetTagFilterBar from '$lib/components/BudgetTagFilterBar.svelte';
 	import DoneFilterBar from '$lib/components/DoneFilterBar.svelte';
 	import CloseBudgetModal from '$lib/components/CloseBudgetModal.svelte';
-	import { hasOpenEdits, saveOpenEdits } from '$lib/utils/open-edits';
+	import { hasOpenEdits, registerOpenEdit, saveOpenEdits } from '$lib/utils/open-edits';
+	import { InlineEdit } from '$lib/utils/inline-edit.svelte';
 	import { columnProgress } from '$lib/utils/done-records';
 	import { matchesTagFilter, toggleTagId, countDistinctTags } from '$lib/utils/tag-filter';
 	import { formatCurrency, formatDate, shouldAutoActivate } from '$lib/utils/format';
@@ -169,7 +170,7 @@
 	}
 
 	// ── Leaving the page ───────────────────────────────────────────────────────
-	// Save the open note or record first. If one can't be saved, stay on the page.
+	// Save the open name, dates, note or record first. If one can't be saved, stay on the page.
 	beforeNavigate((navigation) => {
 		const target = navigation.to?.url;
 		if (!target || navigation.willUnload || !hasOpenEdits()) return;
@@ -242,61 +243,72 @@
 		selectedTagIds = [];
 	}
 
-	// ── Budget name inline editing ─────────────────────────────────────────────
-	let editingName = $state(false);
-	let draftName = $state('');
+	// ── Budget name and dates inline editing ───────────────────────────────────
+	let nameInput = $state<HTMLInputElement>();
+	let endDateInput = $state<HTMLInputElement>();
+
+	const nameEdit = new InlineEdit(
+		{ name: '' },
+		{
+			check: (draft) => (draft.name.trim() ? '' : 'Enter a name.'),
+			persist: async (draft) => {
+				const budget = budgetsStore.current;
+				if (!budget) return;
+				await budgetsStore.updateMeta(budget.id, draft.name.trim(), budget.startDate, budget.endDate, budget.status);
+			}
+		}
+	);
+	const datesEdit = new InlineEdit(
+		{ start: '', end: '' },
+		{
+			check: (draft) => (draft.start && draft.end ? '' : 'Enter both dates.'),
+			persist: async (draft) => {
+				const budget = budgetsStore.current;
+				if (!budget) return;
+				await budgetsStore.updateMeta(budget.id, budget.name, draft.start, draft.end, budget.status);
+			}
+		}
+	);
+
+	/** Save an editor. If it has to stay open, bring it back into view with its reason. */
+	async function saveName(): Promise<boolean> {
+		const closed = await nameEdit.save();
+		if (!closed) nameInput?.focus();
+		return closed;
+	}
+
+	async function saveDates(): Promise<boolean> {
+		const closed = await datesEdit.save();
+		if (!closed) endDateInput?.focus();
+		return closed;
+	}
+
+	// While an editor is open, the page can save it before leaving.
+	$effect(() => {
+		if (nameEdit.isOpen) return registerOpenEdit('header', saveName);
+	});
+	$effect(() => {
+		if (datesEdit.isOpen) return registerOpenEdit('header', saveDates);
+	});
 
 	function startEditName() {
-		draftName = budgetsStore.current?.name ?? '';
-		editingName = true;
-	}
-
-	function cancelEditName() {
-		editingName = false;
-	}
-
-	async function saveEditName() {
 		const budget = budgetsStore.current;
-		if (!budget || !draftName.trim()) { editingName = false; return; }
-		try {
-			await budgetsStore.updateMeta(budget.id, draftName.trim(), budget.startDate, budget.endDate, budget.status);
-		} catch (e) {
-			toast.error(`Failed to rename budget: ${e instanceof Error ? e.message : String(e)}`);
-		}
-		editingName = false;
+		if (budget) nameEdit.open({ name: budget.name });
 	}
-
-	function handleNameKeydown(e: KeyboardEvent) {
-		if (e.key === 'Enter') { e.preventDefault(); saveEditName(); }
-		if (e.key === 'Escape') cancelEditName();
-	}
-
-	// ── Budget date inline editing ─────────────────────────────────────────────
-	let editingDates = $state(false);
-	let draftStart = $state('');
-	let draftEnd = $state('');
 
 	function startEditDates() {
 		const budget = budgetsStore.current;
-		if (!budget) return;
-		draftStart = budget.startDate;
-		draftEnd = budget.endDate;
-		editingDates = true;
+		if (budget) datesEdit.open({ start: budget.startDate, end: budget.endDate });
 	}
 
-	function cancelEditDates() {
-		editingDates = false;
+	function handleNameKeydown(e: KeyboardEvent) {
+		if (e.key === 'Enter') { e.preventDefault(); saveName(); }
+		if (e.key === 'Escape') nameEdit.cancel();
 	}
 
-	async function saveEditDates() {
-		const budget = budgetsStore.current;
-		if (!budget || !draftStart || !draftEnd) { editingDates = false; return; }
-		try {
-			await budgetsStore.updateMeta(budget.id, budget.name, draftStart, draftEnd, budget.status);
-		} catch (e) {
-			toast.error(`Failed to update dates: ${e instanceof Error ? e.message : String(e)}`);
-		}
-		editingDates = false;
+	function handleDatesKeydown(e: KeyboardEvent) {
+		if (e.key === 'Enter') { e.preventDefault(); saveDates(); }
+		if (e.key === 'Escape') datesEdit.cancel();
 	}
 
 	// ── Status change ─────────────────────────────────────────────────────────
@@ -329,7 +341,9 @@
 		try {
 			await budgetsStore.delete(budget.id);
 			toast.success('Budget deleted');
-			// Let open editors unmount: there is no budget left to save them to.
+			// Close open editors: there is no budget left to save them to.
+			nameEdit.cancel();
+			datesEdit.cancel();
 			await tick();
 			await goto('/');
 		} catch (e) {
@@ -353,7 +367,7 @@
 		if (e.key === 'Escape') {
 			// An open popup or dialog takes Escape first (see utils/dismiss.ts).
 			// Defer to active editors — their input-level handlers fire first.
-			if (editingId !== null || editingName || editingDates) return;
+			if (editingId !== null || nameEdit.isOpen || datesEdit.isOpen) return;
 			const target = e.target as HTMLElement;
 			if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA') return;
 			goto('/');
@@ -399,28 +413,33 @@
 			</button>
 
 			<!-- Budget name (inline-editable) -->
-			{#if editingName}
+			{#if nameEdit.isOpen}
 				<input
 					type="text"
 					autofocus
-					bind:value={draftName}
+					bind:this={nameInput}
+					bind:value={nameEdit.draft.name}
+					aria-label="Budget name"
+					aria-invalid={!!nameEdit.error}
 					onkeydown={handleNameKeydown}
 					style="
 						flex: 1; min-width: 0; height: 36px; padding: 0 8px;
 						font-size: 24px; font-weight: 600; letter-spacing: -0.025em;
-						border: 1px solid hsl(var(--ring)); border-radius: var(--radius);
+						border: 1px solid {nameEdit.error ? 'hsl(var(--destructive))' : 'hsl(var(--ring))'}; border-radius: var(--radius);
 						background: hsl(var(--background)); color: hsl(var(--foreground));
 						outline: none;
 					"
 				/>
 				<button
-					onclick={cancelEditName}
+					onclick={() => nameEdit.cancel()}
+					aria-label="Cancel rename"
 					style="width:26px;height:26px;display:flex;align-items:center;justify-content:center;border-radius:6px;border:none;background:transparent;cursor:pointer;color:hsl(var(--muted-foreground));"
 					onmouseenter={(e) => { (e.currentTarget as HTMLElement).style.background='hsl(var(--secondary))';}}
 					onmouseleave={(e) => { (e.currentTarget as HTMLElement).style.background='transparent';}}
 				><X size={14} /></button>
 				<button
-					onclick={saveEditName}
+					onclick={saveName}
+					aria-label="Save name"
 					style="width:26px;height:26px;display:flex;align-items:center;justify-content:center;border-radius:6px;border:none;background:hsl(var(--secondary));cursor:pointer;color:hsl(var(--secondary-foreground));"
 				><Check size={14} /></button>
 			{:else}
@@ -470,16 +489,23 @@
 			</ConfirmPopover>
 		</div>
 
+		{#if nameEdit.isOpen && nameEdit.error}
+			<p role="alert" class="mb-2 pl-11 text-xs text-destructive">{nameEdit.error}</p>
+		{/if}
+
 		<!-- ── Date range caption ─────────────────────────────────────────────── -->
 		<div style="padding-left: 44px; margin-bottom: 28px;">
-			{#if editingDates}
+			{#if datesEdit.isOpen}
 				<div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
 					<input
 						type="date"
-						bind:value={draftStart}
+						bind:value={datesEdit.draft.start}
+						onkeydown={handleDatesKeydown}
+						aria-label="Start date"
+						aria-invalid={!!datesEdit.error}
 						style="
 							height: 28px; padding: 0 8px; font-size: 12px;
-							border: 1px solid hsl(var(--ring)); border-radius: 6px;
+							border: 1px solid {datesEdit.error ? 'hsl(var(--destructive))' : 'hsl(var(--ring))'}; border-radius: 6px;
 							background: hsl(var(--background)); color: hsl(var(--foreground));
 							outline: none;
 						"
@@ -487,23 +513,32 @@
 					<span class="text-caption">–</span>
 					<input
 						type="date"
-						bind:value={draftEnd}
+						bind:this={endDateInput}
+						bind:value={datesEdit.draft.end}
+						onkeydown={handleDatesKeydown}
+						aria-label="End date"
+						aria-invalid={!!datesEdit.error}
 						style="
 							height: 28px; padding: 0 8px; font-size: 12px;
-							border: 1px solid hsl(var(--ring)); border-radius: 6px;
+							border: 1px solid {datesEdit.error ? 'hsl(var(--destructive))' : 'hsl(var(--ring))'}; border-radius: 6px;
 							background: hsl(var(--background)); color: hsl(var(--foreground));
 							outline: none;
 						"
 					/>
 					<button
-						onclick={cancelEditDates}
+						onclick={() => datesEdit.cancel()}
+						aria-label="Cancel dates"
 						style="width:24px;height:24px;display:flex;align-items:center;justify-content:center;border-radius:5px;border:none;background:transparent;cursor:pointer;color:hsl(var(--muted-foreground));"
 					><X size={12} /></button>
 					<button
-						onclick={saveEditDates}
+						onclick={saveDates}
+						aria-label="Save dates"
 						style="width:24px;height:24px;display:flex;align-items:center;justify-content:center;border-radius:5px;border:none;background:hsl(var(--secondary));cursor:pointer;"
 					><Check size={12} /></button>
 				</div>
+				{#if datesEdit.error}
+					<p role="alert" class="mt-1.5 text-xs text-destructive">{datesEdit.error}</p>
+				{/if}
 			{:else}
 				<button
 					onclick={startEditDates}
