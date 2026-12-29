@@ -699,7 +699,7 @@ import { goto } from '$app/navigation';
 				<!-- Left: text -->
 				<div>
 					<div style="font-size: 14px; font-weight: 500; line-height: 1.3;">Reset all data</div>
-					<div class="text-caption">Permanently delete all budgets and records</div>
+					<div class="text-caption">Permanently deletes all budgets, records and tags. Back up first.</div>
 				</div>
 
 				<!-- Right: button or inline confirm -->
@@ -732,6 +732,7 @@ import { goto } from '$app/navigation';
 						<button
 							onclick={handleReset}
 							style="
+								white-space: nowrap;
 								font-size: 12px;
 								font-weight: 500;
 								padding: 4px 10px;
@@ -742,7 +743,7 @@ import { goto } from '$app/navigation';
 								cursor: pointer;
 							"
 						>
-							Confirm
+							Delete everything
 						</button>
 					</div>
 				{:else}

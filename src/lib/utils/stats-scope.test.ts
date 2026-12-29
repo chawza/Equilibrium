@@ -5,7 +5,7 @@ import { DEFAULT_SCOPE, average, budgetsInScope, parseScope } from './stats-scop
 function makeBudget(id: number, startDate: string, status: BudgetStatus = 'closed'): BudgetSummary {
 	return {
 		id, name: `Budget ${id}`, startDate, endDate: startDate, status,
-		createdAt: startDate, totalInflow: 0, totalOutflow: 0,
+		createdAt: startDate, recordCount: 0, totalInflow: 0, totalOutflow: 0,
 		openOutflowCount: 0, openOutflow: 0,
 	};
 }

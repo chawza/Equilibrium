@@ -55,6 +55,7 @@ script = '''
 var d = document.querySelector('[role="dialog"]');
 if (!d || !(d.textContent || '').includes('Delete budget')) throw new Error('Delete modal missing');
 if (!(d.textContent || '').includes('Submenu Source')) throw new Error('budget name missing from modal');
+if (!(d.textContent || '').includes('and its 2 records')) throw new Error('record count missing from modal');
 'ok'
 '''
 

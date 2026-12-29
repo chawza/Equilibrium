@@ -62,6 +62,8 @@ pub struct BudgetSummary {
     pub end_date: String,
     pub status: String,
     pub created_at: String,
+    /// All records of the budget, inflow and outflow.
+    pub record_count: i32,
     #[specta(type = Number)]
     pub total_inflow: i64,
     #[specta(type = Number)]
@@ -258,7 +260,8 @@ pub fn list_budgets(conn: &Connection) -> Result<Vec<BudgetSummary>> {
                 COALESCE(SUM(CASE WHEN r.type='inflow'  THEN r.amount ELSE 0 END), 0) AS total_inflow,
                 COALESCE(SUM(CASE WHEN r.type='outflow' THEN r.amount ELSE 0 END), 0) AS total_outflow,
                 COUNT(CASE WHEN r.type='outflow' AND r.is_done=0 THEN 1 END) AS open_outflow_count,
-                COALESCE(SUM(CASE WHEN r.type='outflow' AND r.is_done=0 THEN r.amount ELSE 0 END), 0) AS open_outflow
+                COALESCE(SUM(CASE WHEN r.type='outflow' AND r.is_done=0 THEN r.amount ELSE 0 END), 0) AS open_outflow,
+                COUNT(r.id) AS record_count
          FROM budgets b
          LEFT JOIN records r ON b.id = r.budget_id
          GROUP BY b.id
@@ -277,6 +280,7 @@ pub fn list_budgets(conn: &Connection) -> Result<Vec<BudgetSummary>> {
                 total_outflow: row.get(7)?,
                 open_outflow_count: row.get(8)?,
                 open_outflow: row.get(9)?,
+                record_count: row.get(10)?,
             })
         })?
         .collect::<Result<Vec<_>>>()?;
@@ -940,6 +944,29 @@ mod tests {
         let summary = &list_budgets(&conn).unwrap()[0];
         assert_eq!(summary.open_outflow_count, 2);
         assert_eq!(summary.open_outflow, 4_000_000_000);
+    }
+
+    #[test]
+    fn list_budgets_counts_records_per_budget() {
+        let conn = test_conn();
+        let tag_ids = ["home", "food"].map(|name| tags::create_tag(&conn, name, "blue").unwrap().id);
+        let empty = make_budget(&conn);
+        let single = make_budget(&conn);
+        let several = make_budget(&conn);
+        create_record(&conn, single.id, "outflow", "🏠", "Rent", 100, None).unwrap();
+        create_record(&conn, several.id, "inflow", "💰", "Salary", 500, None).unwrap();
+        let done = create_record(&conn, several.id, "outflow", "🏠", "Rent", 100, None).unwrap();
+        create_record(&conn, several.id, "outflow", "🛒", "Groceries", 50, None).unwrap();
+        // Done records count too, and a record with two tags counts once.
+        set_record_done(&conn, done.id, true).unwrap();
+        set_record_tags(&conn, done.id, &tag_ids).unwrap();
+
+        let counts: HashMap<i32, i32> = list_budgets(&conn)
+            .unwrap()
+            .into_iter()
+            .map(|summary| (summary.id, summary.record_count))
+            .collect();
+        assert_eq!(counts, HashMap::from([(empty.id, 0), (single.id, 1), (several.id, 3)]));
     }
 
     #[test]
