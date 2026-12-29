@@ -9,7 +9,7 @@
 /** Saves the editor. Resolves false when it can't be saved and must stay open. */
 export type SaveEdit = () => Promise<boolean>;
 
-export type EditKind = 'note' | 'record';
+export type EditKind = 'note' | 'record' | 'header';
 
 const openEdits = new Map<SaveEdit, EditKind>();
 

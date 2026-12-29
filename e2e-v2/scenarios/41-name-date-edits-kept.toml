@@ -1,0 +1,92 @@
+# fixture: 06-budget-date-edit.sql
+# url: /budget/1
+# dbcheck: Kept Name|SELECT name FROM budgets WHERE id = 1
+# dbcheck: 2025-02-28|SELECT end_date FROM budgets WHERE id = 1
+# dbcheck: Save for the trip|SELECT notes FROM budgets WHERE id = 1
+# Leaving the page saves an open name and dates; reversed dates stay in the editor.
+
+[scenario]
+name = "41 name and date edits are not lost"
+fail_fast = true
+
+[[step]]
+name = "open the name"
+action = "click"
+target = '[aria-label="Rename budget"]'
+
+[[step]]
+name = "name editor open"
+action = "wait"
+selector = '[aria-label="Budget name"]'
+timeout_ms = 5000
+
+[[step]]
+name = "type a new name"
+action = "fill"
+target = '[aria-label="Budget name"]'
+value = "Kept Name"
+
+[[step]]
+name = "open the dates"
+action = "click"
+target = '[aria-label="Edit dates"]'
+
+[[step]]
+name = "dates editor open"
+action = "wait"
+selector = '[aria-label="End date"]'
+timeout_ms = 5000
+
+[[step]]
+name = "end before start"
+action = "fill"
+target = '[aria-label="End date"]'
+value = "2020-01-01"
+
+[[step]]
+name = "leave for Tags"
+action = "click"
+target = '[aria-label="Tags"]'
+
+[[step]]
+name = "reason shown"
+action = "wait"
+selector = '[role="alert"]'
+timeout_ms = 5000
+
+[[step]]
+name = "still on the budget with the typed date"
+action = "eval"
+script = '''
+if (location.pathname !== '/budget/1') throw new Error('left the budget');
+if (document.querySelector('[aria-label="End date"]').value !== '2020-01-01') throw new Error('typed date lost');
+'ok'
+'''
+
+[[step]]
+name = "correct the end date"
+action = "fill"
+target = '[aria-label="End date"]'
+value = "2025-02-28"
+
+[[step]]
+name = "leave again"
+action = "click"
+target = '[aria-label="Tags"]'
+
+[[step]]
+name = "budget page closed"
+action = "wait"
+selector = '[aria-label="End date"]'
+gone = true
+timeout_ms = 5000
+
+[[step]]
+name = "on the Tags page"
+action = "eval"
+script = '''
+new Promise(function (resolve) { setTimeout(resolve, 300); }).then(function () {
+  if (location.pathname !== '/tags') throw new Error('still at ' + location.pathname);
+  return 'ok';
+});
+'''
