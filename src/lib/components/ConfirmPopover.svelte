@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount, onDestroy } from 'svelte';
+	import { dismissOnEscape } from '$lib/utils/dismiss';
 
 	interface Props {
 		message: string;
@@ -27,6 +28,10 @@
 		}
 		open = true;
 	}
+
+	$effect(() => {
+		if (open) return dismissOnEscape(() => (open = false));
+	});
 
 	onMount(() => {
 		document.addEventListener('mousedown', handleOutsideClick);

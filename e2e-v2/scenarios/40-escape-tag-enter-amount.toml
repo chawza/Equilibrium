@@ -1,0 +1,108 @@
+# fixture: 36-unsaved-edits.sql
+# url: /budget/1
+# dbcheck: 1|SELECT COUNT(*) FROM tags
+# dbcheck: 1|SELECT COUNT(*) FROM record_tags WHERE record_id = 2
+# dbcheck: 700000|SELECT amount FROM records WHERE id = 2
+# Escape closes only the top popup, Enter picks the matching tag, and the amount keeps its cursor.
+# Keys are dispatched as events: the `press` action is broken on macOS.
+
+[scenario]
+name = "40 Escape, Enter in tag search, amount cursor"
+fail_fast = true
+
+[[step]]
+name = "open the status popup"
+action = "eval"
+script = '''
+[...document.querySelectorAll('main button')].find(function (el) { return el.textContent.trim() === 'active'; }).click();
+'ok'
+'''
+
+[[step]]
+name = "Escape closes the popup and stays on the budget"
+action = "eval"
+script = '''
+if (!document.querySelector('main').textContent.includes('Budget lifecycle')) throw new Error('popup did not open');
+document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+new Promise(function (resolve) { setTimeout(resolve, 300); }).then(function () {
+  if (document.querySelector('main').textContent.includes('Budget lifecycle')) throw new Error('popup is still open');
+  if (location.pathname !== '/budget/1') throw new Error('Escape left the budget');
+  return 'ok';
+});
+'''
+
+[[step]]
+name = "open Rent"
+action = "eval"
+script = '''
+[...document.querySelectorAll('.text-card-title')].find(function (el) { return el.textContent.trim() === 'Rent'; }).click();
+'ok'
+'''
+
+[[step]]
+name = "editor open"
+action = "wait"
+selector = 'input[inputmode="numeric"]'
+timeout_ms = 5000
+
+[[step]]
+name = "typing over the first digit keeps the cursor there"
+action = "eval"
+script = '''
+(function () {
+  const input = document.querySelector('input[inputmode="numeric"]');
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, '700.000');
+  input.setSelectionRange(1, 1);
+  input.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText' }));
+  if (input.value !== '700.000') throw new Error('amount is ' + input.value);
+  if (input.selectionStart !== 1) throw new Error('cursor jumped to ' + input.selectionStart);
+  return 'ok';
+})()
+'''
+
+[[step]]
+name = "open the tag search"
+action = "eval"
+script = '''
+[...document.querySelectorAll('main button')].find(function (el) { return el.textContent.trim() === 'tag'; }).click();
+'ok'
+'''
+
+[[step]]
+name = "search for part of the name"
+action = "fill"
+target = 'input[placeholder^="Search or create"]'
+value = "foo"
+
+[[step]]
+name = "the existing tag is highlighted"
+action = "wait"
+selector = '[data-highlighted="true"]'
+timeout_ms = 5000
+
+[[step]]
+name = "Enter"
+action = "eval"
+script = '''
+document.querySelector('input[placeholder^="Search or create"]').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+'ok'
+'''
+
+[[step]]
+name = "the search closed"
+action = "wait"
+selector = 'input[placeholder^="Search or create"]'
+gone = true
+timeout_ms = 5000
+
+[[step]]
+name = "save"
+action = "click"
+target = '[aria-label="Save record"]'
+
+[[step]]
+name = "saved"
+action = "wait"
+selector = 'input[placeholder="Label"]'
+gone = true
+timeout_ms = 5000

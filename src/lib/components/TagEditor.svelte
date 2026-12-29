@@ -2,6 +2,8 @@
 	import { onMount, onDestroy } from 'svelte';
 	import { Plus, Check } from '@lucide/svelte';
 	import TagBadge from './TagBadge.svelte';
+	import { dismissOnEscape } from '$lib/utils/dismiss';
+	import { searchTags } from '$lib/utils/tag-search';
 	import { tagsStore } from '$lib/stores/tags.svelte';
 	import { TAG_COLORS } from '$lib/constants/tag-colors';
 	import type { Tag, ColorKey } from '$lib/types';
@@ -23,12 +25,14 @@
 	let query = $state('');
 	let newColor = $state<ColorKey>('blue');
 	let containerEl: HTMLDivElement;
+	let triggerEl: HTMLButtonElement;
+	let searchEl = $state<HTMLInputElement>();
 	let creating = $state(false);
 
 	let normalizedQuery = $derived(query.trim().toLowerCase());
-	let available = $derived(
-		tagsStore.list.filter((tag) => !tags.some((activeTag) => activeTag.id === tag.id) && tag.name.includes(normalizedQuery))
-	);
+	let available = $derived(searchTags(tagsStore.list, tags.map((tag) => tag.id), normalizedQuery));
+	// What Enter picks. Without a query nothing is highlighted, so Enter can't add a tag by accident.
+	let bestMatch = $derived(normalizedQuery ? available[0] : undefined);
 	let exactMatch = $derived(tagsStore.list.some((tag) => tag.name === normalizedQuery));
 	let canCreate = $derived(normalizedQuery.length > 0 && !exactMatch && !tags.some((tag) => tag.name === normalizedQuery));
 
@@ -45,6 +49,34 @@
 	onDestroy(() => {
 		document.removeEventListener('mousedown', handleOutsideClick);
 	});
+
+	$effect(() => {
+		if (open) return dismissOnEscape(closeSearch);
+	});
+
+	// Not `autofocus`: Svelte skips it while another element, such as the "tag" button, has focus.
+	$effect(() => {
+		searchEl?.focus();
+	});
+
+	function closeSearch() {
+		open = false;
+		query = '';
+		triggerEl.focus();
+	}
+
+	/** Enter attaches the highlighted tag, and creates one only when no tag matches. */
+	function handleSearchKeydown(e: KeyboardEvent) {
+		if (e.key !== 'Enter' || e.isComposing) return;
+		// Focus moves to the "tag" button, which must not receive this Enter as a click.
+		e.preventDefault();
+		if (bestMatch) {
+			addTag(bestMatch.id);
+			closeSearch();
+		} else if (canCreate) {
+			handleCreate();
+		}
+	}
 
 	function addTag(tagId: number) {
 		const newIds = [...tags.map((tag) => tag.id), tagId];
@@ -63,8 +95,7 @@
 		try {
 			const newTag = await tagsStore.create(normalizedQuery, newColor);
 			addTag(newTag.id);
-			open = false;
-			query = '';
+			closeSearch();
 		} catch {
 			// ignore
 		} finally {
@@ -83,6 +114,7 @@
 
 	<div style="position: relative;">
 		<button
+			bind:this={triggerEl}
 			type="button"
 			onclick={() => { open = !open; }}
 			style="
@@ -118,11 +150,11 @@
 			>
 				<!-- Search input -->
 				<input
+					bind:this={searchEl}
 					type="text"
-					autofocus
 					bind:value={query}
 					placeholder="Search or create…"
-					onkeydown={(e) => { if (e.key === 'Enter' && canCreate) handleCreate(); if (e.key === 'Escape') { open = false; query = ''; } }}
+					onkeydown={handleSearchKeydown}
 					style="
 						width: 100%; height: 30px; padding: 0 8px; font-size: 13px;
 						border: 1px solid hsl(var(--input)); border-radius: 6px; outline: none;
@@ -137,16 +169,18 @@
 				<div style="max-height: 150px; overflow-y: auto; display: flex; flex-direction: column; gap: 1px;">
 					{#each available as availableTag}
 						{@const dot = TAG_COLORS[availableTag.color as ColorKey]?.dot ?? '#6B7280'}
+						{@const highlighted = availableTag.id === bestMatch?.id}
 						<button
 							type="button"
+							data-highlighted={highlighted}
 							onclick={() => { addTag(availableTag.id); open = false; }}
 							style="
 								display: flex; align-items: center; gap: 7px; padding: 5px 7px;
-								border: none; background: transparent; border-radius: 5px; cursor: pointer;
+								border: none; background: {highlighted ? 'hsl(var(--accent))' : 'transparent'}; border-radius: 5px; cursor: pointer;
 								font-size: 13px; text-align: left; color: hsl(var(--foreground)); width: 100%;
 							"
 							onmouseenter={(e) => { (e.currentTarget as HTMLElement).style.background = 'hsl(var(--accent))'; }}
-							onmouseleave={(e) => { (e.currentTarget as HTMLElement).style.background = 'transparent'; }}
+							onmouseleave={(e) => { (e.currentTarget as HTMLElement).style.background = highlighted ? 'hsl(var(--accent))' : 'transparent'; }}
 						>
 							<span style="width: 8px; height: 8px; border-radius: 50%; background: {dot}; flex-shrink: 0;"></span>
 							{availableTag.name}

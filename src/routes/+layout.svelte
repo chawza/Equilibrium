@@ -57,13 +57,6 @@
 
 		const mod = e.metaKey || e.ctrlKey;
 
-		// Escape closes the modal (takes priority over everything else)
-		if (e.key === 'Escape' && onboardingStore.showShortcuts) {
-			e.preventDefault();
-			onboardingStore.showShortcuts = false;
-			return;
-		}
-
 		// Help modal — ? (not in input) or Cmd/Ctrl+/
 		if (e.key === '?' && !inInput && !mod) {
 			e.preventDefault();

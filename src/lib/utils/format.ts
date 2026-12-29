@@ -76,6 +76,26 @@ export function groupDigits(str: string): string {
 	return digits.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
 }
 
+/**
+ * Regroup an amount while it is being typed, keeping the cursor next to the same digit.
+ * `value` and `cursor` are what the input holds right after the keystroke.
+ */
+export function regroupAmount(
+	value: string,
+	cursor: number,
+	deletingForward = false
+): { value: string; cursor: number } {
+	const grouped = groupDigits(value);
+	const digitsBefore = value.slice(0, cursor).replace(/[^\d]/g, '').length;
+	let position = 0;
+	for (let seen = 0; seen < digitsBefore; position++) {
+		if (grouped[position] !== '.') seen++;
+	}
+	// The Delete key steps over a dot, or it would remove and restore that dot forever.
+	if (deletingForward && grouped[position] === '.') position++;
+	return { value: grouped, cursor: position };
+}
+
 // ── Date display ─────────────────────────────────────────────────────────────
 
 /**

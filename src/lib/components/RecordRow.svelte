@@ -7,7 +7,7 @@
 	import ConfirmPopover from './ConfirmPopover.svelte';
 	import { commands } from '$lib/bindings';
 	import { tagsStore } from '$lib/stores/tags.svelte';
-	import { formatCurrency, parseAmount, groupDigits } from '$lib/utils/format';
+	import { formatCurrency, parseAmount, groupDigits, regroupAmount } from '$lib/utils/format';
 	import { registerOpenEdit, singleFlight } from '$lib/utils/open-edits';
 	import type { Record as BudgetRec, RecordType, Tag } from '$lib/types';
 
@@ -179,12 +179,15 @@
 
 	function handleAmountInput(e: Event) {
 		const input = e.currentTarget as HTMLInputElement;
-		editAmount = groupDigits(input.value);
-		// Force cursor to end after re-format
-		const len = editAmount.length;
-		requestAnimationFrame(() => {
-			input.setSelectionRange(len, len);
-		});
+		const { value, cursor } = regroupAmount(
+			input.value,
+			input.selectionStart ?? input.value.length,
+			(e as InputEvent).inputType === 'deleteContentForward'
+		);
+		// Written here because Svelte skips the update when only a dot was removed.
+		input.value = value;
+		input.setSelectionRange(cursor, cursor);
+		editAmount = value;
 	}
 
 	let accentColor = $derived(type === 'inflow' ? 'hsl(var(--inflow))' : 'hsl(var(--outflow))');

@@ -25,7 +25,6 @@
 		if (!open) return;
 		if (e.key === 'ArrowRight') { e.stopPropagation(); step = Math.min(step + 1, LAST); }
 		if (e.key === 'ArrowLeft')  { e.stopPropagation(); step = Math.max(step - 1, 0); }
-		if (e.key === 'Escape')     { e.stopPropagation(); onclose(); }
 	}
 
 	$effect(() => {

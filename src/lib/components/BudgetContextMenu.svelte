@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount, onDestroy } from 'svelte';
 	import { Copy, Trash2 } from '@lucide/svelte';
+	import { dismissOnEscape } from '$lib/utils/dismiss';
 
 	interface Props {
 		x: number;
@@ -32,20 +33,17 @@
 		function onDocClick(e: MouseEvent) {
 			if (menuEl && !menuEl.contains(e.target as Node)) onclose();
 		}
-		function onKey(e: KeyboardEvent) {
-			if (e.key === 'Escape') onclose();
-		}
 		function onScroll() { onclose(); }
 		function onResize() { onclose(); }
 
 		document.addEventListener('mousedown', onDocClick, true);
-		document.addEventListener('keydown', onKey, true);
+		const releaseEscape = dismissOnEscape(() => onclose());
 		window.addEventListener('scroll', onScroll, true);
 		window.addEventListener('resize', onResize);
 
 		return () => {
 			document.removeEventListener('mousedown', onDocClick, true);
-			document.removeEventListener('keydown', onKey, true);
+			releaseEscape();
 			window.removeEventListener('scroll', onScroll, true);
 			window.removeEventListener('resize', onResize);
 		};

@@ -75,7 +75,7 @@ Budget cards in a single column, gap `10px`. Sort order inside a year: `active (
 **Max-width:** 800px, centered
 
 **Header:**
-- `ChevronLeft` ghost button (32×32, rounded-8) → back
+- `ChevronLeft` ghost button (32×32, rounded-8) → back. Escape also goes back, but only when no popup, dialog or editor is open: Escape closes the top one first (`src/lib/utils/dismiss.ts`)
 - Budget name (`text-page-title`, inline-editable)
 - Status badge (clickable → opens **Status Stepper popover**)
 - Date range caption below, `padding-left: 44px` (aligns past the back button)

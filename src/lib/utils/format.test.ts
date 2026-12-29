@@ -7,6 +7,7 @@ import {
 	daysOverdue,
 	parseAmount,
 	groupDigits,
+	regroupAmount,
 	formatDate,
 	backupFileName,
 } from './format';
@@ -31,6 +32,31 @@ describe('formatCurrency', () => {
 
 	it('handles large amounts', () => {
 		expect(formatCurrency(1_234_567_890)).toBe('Rp 1.234.567.890');
+	});
+});
+
+// ── regroupAmount ─────────────────────────────────────────────────────────────
+
+describe('regroupAmount', () => {
+	it('keeps the cursor beside the digit that was just typed', () => {
+		// 1.900.000 with the 9 deleted, then a 7 typed in its place
+		expect(regroupAmount('1.00.000', 2)).toEqual({ value: '100.000', cursor: 1 });
+		expect(regroupAmount('1700.000', 2)).toEqual({ value: '1.700.000', cursor: 3 });
+	});
+
+	it('keeps the cursor at the end while typing a new amount', () => {
+		expect(regroupAmount('1.9000', 6)).toEqual({ value: '19.000', cursor: 6 });
+	});
+
+	it('keeps the cursor at the start and drops anything that is not a digit', () => {
+		expect(regroupAmount('.900.000', 0)).toEqual({ value: '900.000', cursor: 0 });
+		expect(regroupAmount('a', 1)).toEqual({ value: '', cursor: 0 });
+	});
+
+	it('moves past a dot instead of getting stuck on it', () => {
+		// Backspace right after the dot, then Delete right before it
+		expect(regroupAmount('1900.000', 1)).toEqual({ value: '1.900.000', cursor: 1 });
+		expect(regroupAmount('1900.000', 1, true)).toEqual({ value: '1.900.000', cursor: 2 });
 	});
 });
 

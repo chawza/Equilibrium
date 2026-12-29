@@ -17,8 +17,8 @@ All live in `src/lib/components/`.
 | `TagBadge.svelte` | Pill badge that resolves fill/text/dot colors from `TAG_COLORS` lookup by color key. Optional dot, optional remove button. |
 | `EmojiGrid.svelte` | Emoji picker popover — a "Suggested" single button (auto-suggested from label text) + 6-column grid of all predefined emojis (set defined in `src/lib/constants/emoji.ts`). Selected state: ring + accent bg. |
 | `StatusStepper.svelte` | Popover (280px) with visual horizontal stepper — dots connected by lines, clickable stage list, footer note. |
-| `RecordRow.svelte` | Two-mode component: view (compact row) and edit (inline expanded). Enter = save, Escape = cancel. An invalid or rejected save keeps the row open with the reason. Hover shows the done tick (active budgets) and delete buttons. |
-| `TagEditor.svelte` | Inline multi-tag attach/detach within record edit mode. Supports creating and attaching a new tag in one step. |
+| `RecordRow.svelte` | Two-mode component: view (compact row) and edit (inline expanded). Enter = save, Escape = cancel. An invalid or rejected save keeps the row open with the reason. The amount regroups its dots while typing and keeps the cursor beside the same digit. Hover shows the done tick (active budgets) and delete buttons. |
+| `TagEditor.svelte` | Inline multi-tag attach/detach within record edit mode. Supports creating and attaching a new tag in one step. While searching, the best match is highlighted and Enter attaches it; Enter creates a tag only when nothing matches. |
 | `TAccountColumn.svelte` | One side of the budget T-account (inflow or outflow). Renders column header, record rows, dashed add-placeholder, column total, and the done count of an active budget. |
 | `DoneFilterBar.svelte` | Line above the T-account of an active budget: "X of Y records done" and the All / Not done control. |
 | `BudgetTagFilterBar.svelte` | Line above the T-account while a tag filter is active: "X of Y records", one removable tag per filter, and "Clear filter". |
@@ -65,6 +65,7 @@ Some UI patterns are rendered inline in their route rather than as standalone co
 - Row 2: notes input (full width)
 - Row 3: TagEditor + cancel/save actions. Tag changes are saved with the row; Cancel drops them
 - An invalid field gets a destructive border, and the reason shows above row 3 (12px, destructive)
+- Escape closes an open icon picker or tag search first, then the row
 - Opening another record or leaving the page saves the open row first (`src/lib/utils/open-edits.ts`)
 - Label input triggers emoji auto-suggest on keystroke (calls `auto_suggest_emoji` via IPC)
 - A new record takes the suggested icon unless one is picked. A saved record keeps its icon, even when renamed, until another is picked

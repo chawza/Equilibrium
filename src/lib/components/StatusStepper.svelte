@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount, onDestroy } from 'svelte';
+	import { dismissOnEscape } from '$lib/utils/dismiss';
 	import { Check } from '@lucide/svelte';
 	import { themeStore } from '$lib/stores/theme.svelte';
 	import { STATUS_BADGE } from '$lib/constants/status-badge';
@@ -37,6 +38,10 @@
 			open = false;
 		}
 	}
+
+	$effect(() => {
+		if (open) return dismissOnEscape(() => (open = false));
+	});
 
 	onMount(() => {
 		document.addEventListener('mousedown', handleOutsideClick);
