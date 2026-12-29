@@ -5,6 +5,7 @@
 	import { commands, type TagRecord } from '$lib/bindings';
 	import { tagsStore, type TagWithUsage } from '$lib/stores/tags.svelte';
 	import { formatCurrency } from '$lib/utils/format';
+	import { unwrap } from '$lib/utils/ipc';
 	import TagBadge from '$lib/components/TagBadge.svelte';
 	import ColorPicker from '$lib/components/ColorPicker.svelte';
 	import ConfirmPopover from '$lib/components/ConfirmPopover.svelte';
@@ -18,11 +19,6 @@
 	let { tagId, onback }: Props = $props();
 
 	const TAG_DETAIL_PAGE_SIZE = 6;
-
-	function unwrap<T>(result: { status: 'ok'; data: T } | { status: 'error'; error: string }): T {
-		if (result.status === 'ok') return result.data;
-		throw new Error(result.error);
-	}
 
 	// Resolve the current tag from the store.
 	const tag = $derived(tagsStore.list.find((t) => t.id === tagId) ?? null);

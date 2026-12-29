@@ -3,6 +3,7 @@
 import { goto } from '$app/navigation';
 	import { onboardingStore } from '$lib/stores/onboarding.svelte';
 	import { backupFileName } from '$lib/utils/format';
+	import { unwrap } from '$lib/utils/ipc';
 	import { toast } from 'svelte-sonner';
 	import { save, open } from '@tauri-apps/plugin-dialog';
 	import { themeStore } from '$lib/stores/theme.svelte';
@@ -14,11 +15,6 @@ import { goto } from '$app/navigation';
 	import DebugModeBadge from '$lib/components/DebugModeBadge.svelte';
 	import { runtimeStore } from '$lib/stores/runtime.svelte';
 	import pkg from '../../../package.json';
-
-	function unwrap<T>(result: { status: 'ok'; data: T } | { status: 'error'; error: string }): T {
-		if (result.status === 'ok') return result.data;
-		throw new Error(result.error);
-	}
 
 	// Hovered date-format button — drives the example tooltip
 	let hoveredDateFmt = $state<DateFormat | null>(null);

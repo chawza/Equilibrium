@@ -8,8 +8,8 @@
 CREATE TABLE budgets (
   id         INTEGER PRIMARY KEY AUTOINCREMENT,
   name       TEXT    NOT NULL,
-  start_date TEXT    NOT NULL,  -- e.g. "Jun 1, 2026"
-  end_date   TEXT    NOT NULL,  -- e.g. "Jun 30, 2026"
+  start_date TEXT    NOT NULL,  -- YYYY-MM-DD, e.g. "2026-06-01"; compared as text
+  end_date   TEXT    NOT NULL,  -- YYYY-MM-DD, e.g. "2026-06-30"
   status     TEXT    NOT NULL DEFAULT 'plan',  -- plan|active|closed
   notes      TEXT,                             -- optional markdown notes for this budget
   created_at TEXT    NOT NULL DEFAULT (datetime('now'))
@@ -69,13 +69,29 @@ type BudgetStatus = 'plan' | 'active' | 'closed';
 type ColorKey = 'red' | 'orange' | 'amber' | 'green' | 'teal' | 'blue' | 'indigo' | 'purple' | 'pink' | 'gray';
 type RecordType = 'inflow' | 'outflow';
 
+// From list_budgets: no records, totals precomputed
+interface BudgetSummary {
+  id: number;
+  name: string;
+  startDate: string;
+  endDate: string;
+  status: BudgetStatus;
+  createdAt: string;
+  recordCount: number;
+  totalInflow: number;
+  totalOutflow: number;
+  openOutflowCount: number;  // outflow records not marked done yet
+  openOutflow: number;       // and their sum
+}
+
+// From get_budget: the one open budget, with its records
 interface Budget {
   id: number;
   name: string;
-  startDate: string;   // "Jun 1, 2026"
-  endDate: string;     // "Jun 30, 2026"
+  startDate: string;   // ISO "2026-06-01" — use formatDate() to display
+  endDate: string;     // ISO "2026-06-30" — use formatDate() to display
   status: BudgetStatus;
-  notes?: string;      // optional markdown notes
+  notes: string | null; // optional markdown notes
   createdAt: string;
   records: Record[];   // eager-loaded
 }
@@ -105,7 +121,9 @@ interface Tag {
 
 ```typescript
 // The actual types returned by commands:
-type BudgetEntry   // ≈ Budget above
+type BudgetSummary // = BudgetSummary above  ← returned by list_budgets
+type BudgetDetail  // ≈ Budget above
+type TagRecord     // a record with its budgetName  ← returned by list_records_by_tag
 type BudgetRecord  // ≈ Record above
 type BudgetTag     // ≈ Tag above (no usageCount)
 type TagWithUsage  // Tag + usageCount: number  ← returned by list_tags, create_tag, update_tag
@@ -128,12 +146,12 @@ ping()                                                             → String
 
 **Budgets**
 ```
-list_budgets()                                                     → BudgetEntry[]
-get_budget(id)                                                     → BudgetEntry
-create_budget(name, startDate, endDate, notes|null)                → BudgetEntry
-update_budget(id, name, startDate, endDate, status, notes|null)    → BudgetEntry
+list_budgets()                                                     → BudgetSummary[]
+get_budget(id)                                                     → BudgetDetail
+create_budget(name, startDate, endDate, notes|null)                → BudgetDetail
+update_budget(id, name, startDate, endDate, status, notes|null)    → BudgetDetail
 delete_budget(id)
-duplicate_budget(id, name, startDate, endDate)                     → BudgetEntry
+duplicate_budget(id, name, startDate, endDate)                     → BudgetDetail
 ```
 
 **Records**
@@ -218,7 +236,7 @@ Which budget a group goes into:
 ```
 get_stats_summary(filter)                                → StatsSummary
 get_tag_budget_stats(filter, tagId)                      → TagBudgetStat[]
-list_records_by_tag(tagId)                               → BudgetRecord[]
+list_records_by_tag(tagId)                               → TagRecord[]
 ```
 
 `StatsSummary`: `{ totalInflow, totalOutflow, inflowByStatus, outflowByStatus, byTag, baseTags, matchCount, matchBudgets }` — all lifecycle/tag breakdowns computed server-side so the frontend just renders.
@@ -242,4 +260,4 @@ plan → active → closed
 
 Any stage can still be jumped to manually via the Status Stepper popover on the Budget Form. The former `review` status was removed (migration v4 maps existing `review` rows to `active`).
 
-**"Needs review" detection** (client-side): `status === 'active' && new Date(endDate) < new Date()`. Show amber badge + "ended N day(s) ago" in the date line.
+**"Needs review" detection** (client-side): `needsReview` in `utils/format.ts`: an `active` budget whose `endDate` is before today. On the end date itself it is not overdue yet. Show amber badge + "ended N day(s) ago" in the date line.

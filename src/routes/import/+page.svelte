@@ -5,6 +5,7 @@
 	import { budgetsStore } from '$lib/stores/budgets.svelte';
 	import { tagsStore } from '$lib/stores/tags.svelte';
 	import { formatCurrency } from '$lib/utils/format';
+	import { unwrap } from '$lib/utils/ipc';
 	import { applyPreviewChoices, previewRowKey } from '$lib/utils/csv-import';
 	import { toast } from 'svelte-sonner';
 	import {
@@ -53,11 +54,6 @@
 		previewCsvImport: (path: string) => Promise<TResult<CsvImportPreview>>;
 		importCsv: (groups: CsvImportGroup[]) => Promise<TResult<ImportResult>>;
 	};
-
-	function unwrap<T>(result: TResult<T>): T {
-		if (result.status === 'ok') return result.data;
-		throw new Error(result.error);
-	}
 
 	// ── state ──────────────────────────────────────────────────────────────────
 
