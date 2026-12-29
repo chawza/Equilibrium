@@ -1,45 +1,103 @@
 name: Release
 
+# How to release: docs/releasing.md
+#
+# - Merging a PR that changes "version" in package.json builds and publishes that version.
+# - Running this by hand builds the same installers as a test and publishes nothing.
+
 on:
   workflow_dispatch: {}
   push:
-    tags:
-      - 'v*'
+    branches: [master]
+    paths: [package.json]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
 
 jobs:
-  guard:
+  plan:
     runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.plan.outputs.version }}
+      build: ${{ steps.plan.outputs.build }}
+      publish: ${{ steps.plan.outputs.publish }}
     steps:
       - name: Check authorized actor
         run: |
-          if [ "${{ github.actor }}" != "chawza" ]; then
-            echo "❌ Unauthorized: only the repo owner can publish releases."
+          if [ "$GITHUB_ACTOR" != "chawza" ]; then
+            echo "::error::Only the repo owner can publish releases."
             exit 1
           fi
 
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Decide what to do
+        id: plan
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          read_version='console.log(JSON.parse(require("fs").readFileSync(0, "utf8")).version)'
+          version=$(node -e "$read_version" < package.json)
+          build=true
+          publish=false
+
+          if [ "$GITHUB_EVENT_NAME" = "push" ]; then
+            previous=$(git show "$BEFORE:package.json" | node -e "$read_version")
+            if [ "$version" = "$previous" ]; then
+              build=false
+              echo "Version is still $version, so there is nothing to release." >> "$GITHUB_STEP_SUMMARY"
+            elif git rev-parse -q --verify "refs/tags/v$version" > /dev/null; then
+              echo "::error::v$version already exists. Pick a new version."
+              exit 1
+            else
+              publish=true
+              echo "Releasing v$version (was $previous)." >> "$GITHUB_STEP_SUMMARY"
+            fi
+          else
+            echo "Test build of $version. Nothing will be published." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+          {
+            echo "version=$version"
+            echo "build=$build"
+            echo "publish=$publish"
+          } >> "$GITHUB_OUTPUT"
+
   build:
-    needs: guard
-    permissions:
-      contents: write
+    needs: plan
+    if: needs.plan.outputs.build == 'true'
     strategy:
       fail-fast: false
       matrix:
         include:
-          - platform: macos-latest
+          - name: macos-aarch64
+            platform: macos-latest
             target: aarch64-apple-darwin
-          - platform: macos-latest
+          - name: macos-x64
+            platform: macos-latest
             target: x86_64-apple-darwin
-          - platform: ubuntu-22.04
-            target: ''
-          - platform: windows-latest
-            target: ''
+          - name: linux-x64
+            platform: ubuntu-22.04
+            target: x86_64-unknown-linux-gnu
+          - name: windows-x64
+            platform: windows-latest
+            target: x86_64-pc-windows-msvc
 
+    name: build (${{ matrix.name }})
     runs-on: ${{ matrix.platform }}
+    defaults:
+      run:
+        shell: bash
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: '22'
           cache: 'npm'
@@ -55,7 +113,7 @@ jobs:
           workspaces: src-tauri
 
       - name: Install Linux system dependencies
-        if: matrix.platform == 'ubuntu-22.04'
+        if: runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y \
@@ -75,25 +133,77 @@ jobs:
       - name: Rust tests
         run: cargo test --manifest-path src-tauri/Cargo.toml
 
-      - name: Build and release
-        uses: tauri-apps/tauri-action@v0
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          tagName: ${{ github.ref_name }}
-          releaseName: 'Equilibrium ${{ github.ref_name }}'
-          releaseBody: 'See the release assets below to download and install Equilibrium.'
-          releaseDraft: true
-          prerelease: false
-          args: ${{ matrix.target != '' && format('--target {0}', matrix.target) || '' }}
+      - name: Build installers
+        run: npm run tauri build -- --target ${{ matrix.target }}
 
+      - name: Collect installers
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+          TARGET: ${{ matrix.target }}
+        run: |
+          bundle="src-tauri/target/$TARGET/release/bundle"
+          mkdir installers
+          find "$bundle" -maxdepth 2 -type f -name "Equilibrium?$VERSION*" \
+            -exec cp {} installers/ \;
+          if [ "$RUNNER_OS" = "macOS" ]; then
+            tar -czf "installers/Equilibrium_${VERSION}_${TARGET%%-*}.app.tar.gz" \
+              -C "$bundle/macos" Equilibrium.app
+          fi
+          ls -l installers
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: installers-${{ matrix.name }}
+          path: installers/
+          if-no-files-found: error
+          retention-days: 7
+
+  # One job creates the release, after every build passed, so a release can't be
+  # published half-filled or split in two.
   publish:
-    needs: [guard, build]
+    needs: [plan, build]
+    runs-on: ubuntu-latest
     permissions:
       contents: write
-    runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ needs.plan.outputs.version }}
     steps:
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: installers-*
+          path: installers
+          merge-multiple: true
+
+      - name: Check that every installer is there
+        run: |
+          cd installers
+          ls -l
+          missing=0
+          for file in \
+            "Equilibrium_${VERSION}_aarch64.dmg" \
+            "Equilibrium_${VERSION}_aarch64.app.tar.gz" \
+            "Equilibrium_${VERSION}_x64.dmg" \
+            "Equilibrium_${VERSION}_x86_64.app.tar.gz" \
+            "Equilibrium_${VERSION}_x64-setup.exe" \
+            "Equilibrium_${VERSION}_x64_en-US.msi" \
+            "Equilibrium_${VERSION}_amd64.AppImage" \
+            "Equilibrium_${VERSION}_amd64.deb" \
+            "Equilibrium-${VERSION}-1.x86_64.rpm"
+          do
+            if [ ! -s "$file" ]; then
+              echo "::error::Missing installer: $file"
+              missing=1
+            fi
+          done
+          exit "$missing"
+
       - name: Publish release
-        run: gh release edit ${{ github.ref_name }} --draft=false --repo ${{ github.repository }}
+        if: needs.plan.outputs.publish == 'true'
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "v$VERSION" installers/* \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --title "Equilibrium v$VERSION" \
+            --generate-notes
