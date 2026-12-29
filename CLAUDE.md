@@ -69,6 +69,10 @@ while the app runs under the same env var — see `e2e-v2/CLAUDE.md`.
 
 See `TAURI_PILOT.md` for the known macOS full-window screenshot issue and scenario-writing notes. Note `press` (keyboard) is broken on macOS — don't use it in tests.
 
+### Releasing
+
+The app version lives only in `package.json`. Bump it with `npm version patch` (or `minor` / `major`) in a release PR; merging that PR builds and publishes the release. Don't push `v*` tags by hand. See `docs/releasing.md`.
+
 ### Generating / updating IPC bindings
 
 `src/lib/bindings.ts` is **auto-generated** by tauri-specta every time you run a debug build (`npm run tauri dev`). The export is gated by `#[cfg(debug_assertions)]` in `src-tauri/src/lib.rs`. **Never hand-edit `bindings.ts`.**
@@ -248,6 +252,7 @@ A component used on one page only is shown on that page, under "Components on th
 | `docs/components.md`        | Component inventory — hand-built components, `bits-ui` primitives                            |
 | `docs/emoji.md`             | Predefined emoji set (50 glyphs) + Rust fuzzy suggestion system (Jaro-Winkler, multilingual) |
 | `docs/coding-guidelines.md` | Rust/TS naming conventions; no single-char identifiers                                       |
+| `docs/releasing.md`         | How to bump the version and release; what the release workflow does                         |
 | `TAURI_PILOT.md`            | tauri-pilot E2E workflow + macOS screenshot issue + targeting tips                           |
 
 > If the canvas changes, update `docs/*` files as needed.

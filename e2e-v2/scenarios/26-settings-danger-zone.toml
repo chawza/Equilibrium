@@ -1,6 +1,6 @@
 # fixture: seeded.sql
 # url: /settings
-# Danger zone reset: Cancel preserves data, Confirm wipes everything.
+# Danger zone reset: Cancel preserves data, Delete everything wipes everything.
 
 [scenario]
 name = "26 settings danger zone"
@@ -24,6 +24,7 @@ action = "eval"
 script = '''
 var t = document.querySelector('main').textContent || '';
 if (!t.includes('Are you sure')) throw new Error('confirmation text missing');
+if (!t.includes('all budgets, records and tags')) throw new Error('reset text does not name tags');
 'ok'
 '''
 
@@ -90,13 +91,13 @@ b.click();
 '''
 
 [[step]]
-name = "click Confirm"
+name = "click Delete everything"
 action = "eval"
 script = '''
 var b = Array.from(document.querySelectorAll('main button')).find(function (x) {
-  return x.textContent && x.textContent.trim() === 'Confirm';
+  return x.textContent && x.textContent.trim() === 'Delete everything';
 });
-if (!b) throw new Error('Confirm button not found');
+if (!b) throw new Error('Delete everything button not found');
 b.click();
 'ok'
 '''

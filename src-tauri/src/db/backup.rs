@@ -474,9 +474,15 @@ mod tests {
         let live = dir.path().join("live.db");
         let source = dir.path().join("backup.db");
         create_db(&source, "From backup");
-        // The old process exits without closing the database.
-        let live_conn = init(&live).unwrap();
-        add_budget(&live_conn, "Just typed");
+        // The old process exited without closing the database, so its last write is only
+        // in the -wal file. Copying the files of an open database leaves the same state,
+        // and nothing holds `live` open, which would block the restore on Windows.
+        let running = dir.path().join("running.db");
+        let running_conn = init(&running).unwrap();
+        add_budget(&running_conn, "Just typed");
+        for suffix in ["", "-wal"] {
+            std::fs::copy(with_suffix(&running, suffix), with_suffix(&live, suffix)).unwrap();
+        }
         stage_restore(&live, &source).unwrap();
 
         apply_pending_restore(&live);

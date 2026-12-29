@@ -142,6 +142,8 @@ export type BudgetSummary = {
 	endDate: string,
 	status: string,
 	createdAt: string,
+	/**  All records of the budget, inflow and outflow. */
+	recordCount: number,
 	totalInflow: number,
 	totalOutflow: number,
 	/**  Outflow records not marked done yet, and their sum (i64: a sum can pass i32::MAX). */
