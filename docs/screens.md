@@ -290,7 +290,7 @@ Accessed from Settings → "Import from CSV". Sidebar shows `settings` as active
 - Downloads a starter CSV with headers: `budget, budget_start, budget_end, type, emoji, label, amount, tags, notes` (9 cols, fewer than a full export; see `docs/data-model.md` CSV section)
 
 **Preview section** (shown after file is loaded):
-- Rows that can't be read are listed in a red "N rows skipped" box above the preview
+- Rows that can't be read or exceed an editor limit are listed with their reasons in a red "N rows skipped" box above the preview
 - Heading "Preview" + caption: `{filename} · N records across M budgets · K declined`
 - "Clear" ghost button to reset
 - Records grouped by budget — one `EqCard` per budget group:

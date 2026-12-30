@@ -213,13 +213,15 @@ budget, budget_start, budget_end, type, emoji, label, amount, tags, notes
 Notes:
 - `budget_start`/`budget_end` — only used when import creates a new budget. `YYYY-MM-DD`; a new budget with impossible or reversed dates is skipped with a message
 - `type` — `inflow` | `outflow`; empty (with `label` and `amount`) on the row of a budget without records
-- `tags` — semicolon-separated names; auto-created on import if absent. A `;` or `\` inside a name is written as `\;` or `\\`
+- `tags` — semicolon-separated names. Import matches names by their lowercase form, prefers an existing lowercase name when several match, and creates missing tags in lowercase. A `;` or `\` inside a name is written as `\;` or `\\`
 - `is_adjustment` — kept as exported. A record added to an existing budget that is active and past its end date is always an adjustment
 - `budget_status` — `plan` | `active` | `closed`; a new budget without it starts as `plan`
 - `budget_notes` — written on the budget's first row only
 - `budget_id` — tells budgets with the same name apart within one file. It is not the id the budget gets on import
 - `is_done` — `true` | `false`; empty or missing (older exports) means not done
 - Tag colors and creation times are not in the CSV. Use a database backup for a complete copy
+
+The preview lists rows that exceed the editor limits with the reason they were skipped. The limits are 200 characters each for budget names and record labels, 10 for emoji, 2,000 each for record notes and new budget notes, and 50 for each lowercased tag name. Amounts must be whole Rupiah from 0 to 2,147,483,646. These limits also apply to app exports. An overlong budget note skips only its own row when the budget is new. For an existing budget, the imported budget note is ignored.
 
 Which budget a group goes into:
 - With `budget_id` (a full export): the existing budget with the same name and dates, otherwise a new one
