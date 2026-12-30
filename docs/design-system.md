@@ -201,7 +201,6 @@ The `.notes-body` CSS class (scoped in `BudgetNotes.svelte`) styles rendered mar
 |---|---|
 | Popover | `0 4px 16px rgba(0,0,0,0.08)` |
 | Status stepper | `0 8px 24px rgba(0,0,0,0.12)` |
-| Over-budget glow | `0 0 8px hsl(var(--destructive) / 0.4)` |
 | Card hover | `0 1px 3px hsl(var(--foreground) / 0.04)` |
 
 Page mount animation: `opacity: 0; translateY(6px)` → settled, `200ms ease-out` (CSS class `page-enter`).
