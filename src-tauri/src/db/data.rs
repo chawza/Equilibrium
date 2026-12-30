@@ -1,6 +1,10 @@
+use std::collections::{HashMap, HashSet};
+
 use rusqlite::{params, Connection, Result};
 use serde::{Deserialize, Serialize};
 use specta::Type;
+
+use crate::commands::validation;
 
 // ── Snapshot types (one row per table) ────────────────────────────────────────
 
@@ -172,8 +176,8 @@ fn join_tags(names: &[String]) -> String {
     escaped.join(";")
 }
 
-/// Undo `join_tags`: trims names, drops empty ones and repeats. A "\" before any
-/// other character is kept, so files from before the escaping read the same.
+/// Undo `join_tags` and normalize the names for import. A "\" before any other
+/// character is kept, so files from before the escaping read the same.
 fn split_tags(cell: &str) -> Vec<String> {
     let mut names = vec![String::new()];
     let mut characters = cell.chars().peekable();
@@ -191,10 +195,14 @@ fn split_tags(cell: &str) -> Vec<String> {
             names.last_mut().unwrap().push(character);
         }
     }
-    let mut seen = std::collections::HashSet::new();
+    normalize_tags(&names)
+}
+
+fn normalize_tags(names: &[String]) -> Vec<String> {
+    let mut seen = HashSet::new();
     names
-        .into_iter()
-        .map(|name| name.trim().to_string())
+        .iter()
+        .map(|name| name.trim().to_lowercase())
         .filter(|name| !name.is_empty() && seen.insert(name.clone()))
         .collect()
 }
@@ -276,6 +284,25 @@ pub struct CsvImportRecord {
     pub is_done: bool,
 }
 
+impl CsvImportRecord {
+    fn validate(&self) -> std::result::Result<(), String> {
+        if self.record_type != "inflow" && self.record_type != "outflow" {
+            return Err(format!(
+                "invalid type '{}' (must be 'inflow' or 'outflow')",
+                self.record_type
+            ));
+        }
+        validation::validate_record_label(&self.label)?;
+        validation::validate_emoji(&self.emoji)?;
+        validation::validate_amount(self.amount)?;
+        validation::validate_notes(self.notes.as_deref())?;
+        for tag_name in &self.tags {
+            validation::validate_tag_name(tag_name)?;
+        }
+        Ok(())
+    }
+}
+
 /// A group of import records destined for one budget.
 ///
 /// `is_new` is true when no existing budget matches; otherwise `existing_budget_id` is
@@ -315,7 +342,7 @@ pub struct ImportResult {
 
 /// Parse a CSV string (already read from disk) into a preview grouped by budget.
 ///
-/// Validates `type` and `amount` per row; skipped rows are reported in `preview.errors`.
+/// Applies the editor limits per row; skipped rows are reported in `preview.errors`.
 /// Checks the DB to determine which budgets are new vs existing.
 ///
 /// Files without the columns `is_adjustment`, `budget_status`, `budget_notes`,
@@ -376,7 +403,8 @@ pub fn parse_csv_preview(
     let amount_col = amount_col.unwrap();
 
     for (row_idx, result) in rdr.records().enumerate() {
-        let row_label = format!("Row {}", row_idx + 2); // +1 header + 1-indexed
+        let row_number = row_idx + 2; // +1 header + 1-indexed
+        let row_label = format!("Row {row_number}");
         let record = match result {
             Ok(r) => r,
             Err(e) => {
@@ -390,8 +418,8 @@ pub fn parse_csv_preview(
         };
 
         let budget_name = get(budget_col);
-        if budget_name.is_empty() {
-            errors.push(format!("{row_label}: empty budget name, skipped"));
+        if let Err(reason) = validation::validate_budget_name(&budget_name) {
+            errors.push(format!("{row_label}: {reason}, skipped"));
             continue;
         }
 
@@ -418,30 +446,25 @@ pub fn parse_csv_preview(
             start_date: budget_start,
             end_date: budget_end,
             status,
+            rows: Vec::new(),
+        };
+        let mut budget_row = ParsedBudgetRow {
+            number: row_number,
             notes: budget_notes,
-            records: Vec::new(),
+            record: None,
         };
         if is_budget_only {
-            find_or_add_budget(&mut parsed_budgets, row_budget);
-            continue;
-        }
-
-        if record_type != "inflow" && record_type != "outflow" {
-            errors.push(format!(
-                "{row_label}: invalid type '{record_type}' (must be 'inflow' or 'outflow'), skipped"
-            ));
+            find_or_add_budget(&mut parsed_budgets, row_budget)
+                .rows
+                .push(budget_row);
             continue;
         }
 
         let label = get(label_col);
-        if label.is_empty() {
-            errors.push(format!("{row_label}: empty label, skipped"));
-            continue;
-        }
 
         let amount_str = get(amount_col);
-        let amount: i32 = match amount_str.parse::<i64>() {
-            Ok(n) if n >= 0 && n <= i32::MAX as i64 => n as i32,
+        let amount = match amount_str.parse::<i64>() {
+            Ok(amount) if i32::try_from(amount).is_ok() => amount as i32,
             Ok(_) => {
                 errors.push(format!("{row_label}: amount out of range, skipped"));
                 continue;
@@ -469,7 +492,7 @@ pub fn parse_csv_preview(
             is_adjustment_col.is_some_and(|c| get(c).eq_ignore_ascii_case("true"));
         let is_done = is_done_col.is_some_and(|c| get(c).eq_ignore_ascii_case("true"));
 
-        find_or_add_budget(&mut parsed_budgets, row_budget).records.push(CsvImportRecord {
+        let import_record = CsvImportRecord {
             emoji,
             label,
             record_type,
@@ -478,19 +501,28 @@ pub fn parse_csv_preview(
             notes,
             is_adjustment,
             is_done,
-        });
+        };
+        if let Err(reason) = import_record.validate() {
+            errors.push(format!("{row_label}: {reason}, skipped"));
+            continue;
+        }
+        budget_row.record = Some(import_record);
+        find_or_add_budget(&mut parsed_budgets, row_budget)
+            .rows
+            .push(budget_row);
     }
 
     let mut groups: Vec<CsvImportGroup> = Vec::new();
     let mut matched_ids: Vec<i32> = Vec::new();
     for parsed in parsed_budgets {
         let name = parsed.name.clone();
-        let row_count = parsed.records.len().max(1);
-        match into_import_group(conn, parsed, &matched_ids) {
-            Ok(group) => {
+        let row_count = parsed.rows.len();
+        match into_import_group(conn, parsed, &matched_ids, &mut errors) {
+            Ok(Some(group)) => {
                 matched_ids.extend(group.existing_budget_id);
                 groups.push(group);
             }
+            Ok(None) => {}
             // One message per row, because the preview counts them as skipped rows.
             Err(reason) => errors.extend(
                 std::iter::repeat_n(format!("Budget '{name}': {reason}, skipped"), row_count),
@@ -510,8 +542,13 @@ struct ParsedBudget {
     start_date: Option<String>,
     end_date: Option<String>,
     status: Option<String>,
+    rows: Vec<ParsedBudgetRow>,
+}
+
+struct ParsedBudgetRow {
+    number: usize,
     notes: Option<String>,
-    records: Vec<CsvImportRecord>,
+    record: Option<CsvImportRecord>,
 }
 
 /// The entry this row belongs to. Rows belong together when name and `budget_id`
@@ -523,8 +560,6 @@ fn find_or_add_budget(budgets: &mut Vec<ParsedBudget>, row: ParsedBudget) -> &mu
     match position {
         Some(index) => {
             let budget = &mut budgets[index];
-            // The note is on one row only, and rows may have been sorted since.
-            budget.notes = budget.notes.take().or(row.notes);
             budget.status = budget.status.take().or(row.status);
             budget
         }
@@ -538,9 +573,10 @@ fn find_or_add_budget(budgets: &mut Vec<ParsedBudget>, row: ParsedBudget) -> &mu
 /// Decide whether a parsed budget is new, and check the fields a new budget needs.
 fn into_import_group(
     conn: &Connection,
-    parsed: ParsedBudget,
+    mut parsed: ParsedBudget,
     matched_ids: &[i32],
-) -> std::result::Result<CsvImportGroup, String> {
+    errors: &mut Vec<String>,
+) -> std::result::Result<Option<CsvImportGroup>, String> {
     let start_date = parsed.start_date.as_deref().map(|date| normalize_date(conn, date));
     let end_date = parsed.end_date.as_deref().map(|date| normalize_date(conn, date));
 
@@ -565,18 +601,32 @@ fn into_import_group(
             }
         }
         status = parsed.status.as_deref().map(parse_status).transpose()?;
+        parsed.rows.retain(|row| {
+            if let Err(reason) = validation::validate_notes(row.notes.as_deref()) {
+                errors.push(format!("Row {}: {reason} (budget notes), skipped", row.number));
+                return false;
+            }
+            true
+        });
     }
 
-    Ok(CsvImportGroup {
+    if parsed.rows.is_empty() {
+        return Ok(None);
+    }
+
+    // The export puts the note on one row, which may have moved if it was sorted.
+    let mut rows = parsed.rows;
+    let notes = rows.iter_mut().find_map(|row| row.notes.take());
+    Ok(Some(CsvImportGroup {
         budget: parsed.name,
         is_new: existing_budget_id.is_none(),
         existing_budget_id,
         start_date: start_date.flatten(),
         end_date: end_date.flatten(),
         status,
-        notes: parsed.notes,
-        records: parsed.records,
-    })
+        notes,
+        records: rows.into_iter().filter_map(|row| row.record).collect(),
+    }))
 }
 
 /// The budget to add records to, if there is one.
@@ -641,15 +691,6 @@ pub fn import_groups(
     conn: &Connection,
     groups: Vec<CsvImportGroup>,
 ) -> std::result::Result<ImportResult, String> {
-    // Snapshot existing tags outside the transaction (read-only).
-    let mut tag_map: std::collections::HashMap<String, i32> = {
-        crate::db::tags::list_tags(conn)
-            .map_err(|e| e.to_string())?
-            .into_iter()
-            .map(|t| (t.name, t.id))
-            .collect()
-    };
-
     // Read the clock once for the whole import.
     let today = crate::db::budgets::local_today(conn);
 
@@ -657,13 +698,26 @@ pub fn import_groups(
     let transaction = conn.unchecked_transaction().map_err(|e| e.to_string())?;
 
     let result = (|| -> std::result::Result<ImportResult, String> {
+        let tags = crate::db::tags::list_tags(conn).map_err(|e| e.to_string())?;
+        let mut tag_count = tags.len();
+        let mut tag_map = HashMap::new();
+        for tag in tags {
+            let name = tag.name.trim().to_lowercase();
+            if tag.name == name {
+                tag_map.insert(name, tag.id);
+            } else {
+                tag_map.entry(name).or_insert(tag.id);
+            }
+        }
         let mut budgets_created = 0i32;
         let mut records_imported = 0i32;
 
         for group in groups {
+            validation::validate_budget_name(&group.budget)?;
             let (budget_id, is_new) = match group.existing_budget_id {
                 Some(id) => (id, false),
                 None => {
+                    validation::validate_notes(group.notes.as_deref())?;
                     let start = group.start_date.as_deref().unwrap_or("2000-01-01");
                     let end   = group.end_date.as_deref().unwrap_or("2000-12-31");
                     conn.execute(
@@ -683,14 +737,16 @@ pub fn import_groups(
                 }
             };
 
-            for record in group.records {
+            for mut record in group.records {
+                record.tags = normalize_tags(&record.tags);
+                record.validate()?;
                 // Resolve or create each tag; collect their IDs.
                 let mut tag_ids: Vec<i32> = Vec::new();
                 for tag_name in &record.tags {
                     let tag_id = if let Some(&id) = tag_map.get(tag_name.as_str()) {
                         id
                     } else {
-                        let color = TAG_COLORS[tag_map.len() % TAG_COLORS.len()];
+                        let color = TAG_COLORS[tag_count % TAG_COLORS.len()];
                         conn.execute(
                             "INSERT INTO tags (name, color) VALUES (?1, ?2)",
                             params![tag_name, color],
@@ -698,6 +754,7 @@ pub fn import_groups(
                         .map_err(|e| e.to_string())?;
                         let id = conn.last_insert_rowid() as i32;
                         tag_map.insert(tag_name.clone(), id);
+                        tag_count += 1;
                         id
                     };
                     tag_ids.push(tag_id);
@@ -868,6 +925,150 @@ mod tests {
         assert!(errors.is_empty(), "{errors:?}");
         assert_eq!(budget_rows(&target), budget_rows(&source));
         assert_eq!(export_text(&target), export_text(&source));
+    }
+
+    #[test]
+    fn export_with_a_capitalized_tag_imports_every_record() {
+        let source = test_conn();
+        populate(&source);
+        assert!(export_text(&source).contains(",Food,"));
+
+        let target = test_conn();
+        let errors = import_text(&target, &export_text(&source));
+
+        assert!(errors.is_empty(), "{errors:?}");
+        let snapshot = dump(&target).unwrap();
+        assert_eq!(snapshot.records.len(), 2);
+        assert_eq!(snapshot.tags.len(), 1);
+        assert_eq!(snapshot.tags[0].name, "food");
+        assert_eq!(snapshot.record_tags.len(), 1);
+        assert_eq!(snapshot.record_tags[0].tag_id, snapshot.tags[0].id);
+    }
+
+    #[test]
+    fn csv_tag_matching_prefers_lowercase_and_reuses_legacy_tags() {
+        let conn = test_conn();
+        let lower = tags::create_tag(&conn, "food", "green").unwrap();
+        let capitalized = tags::create_tag(&conn, "Food", "red").unwrap();
+        let legacy = tags::create_tag(&conn, "Épargne", "blue").unwrap();
+
+        let errors = import_text(
+            &conn,
+            "budget,type,label,amount,tags\nB,outflow,Groceries,1,Food;food;FOOD;ÉPARGNE;épargne;New;NEW\n",
+        );
+
+        assert!(errors.is_empty(), "{errors:?}");
+        let tags = tags::list_tags(&conn).unwrap();
+        assert_eq!(tags.len(), 4);
+        for (id, name, usage_count) in [
+            (lower.id, "food", 1),
+            (capitalized.id, "Food", 0),
+            (legacy.id, "Épargne", 1),
+        ] {
+            let tag = tags.iter().find(|tag| tag.id == id).unwrap();
+            assert_eq!(tag.name, name);
+            assert_eq!(tag.usage_count, usage_count);
+        }
+        let new_tag = tags.iter().find(|tag| tag.name == "new").unwrap();
+        assert_eq!(new_tag.usage_count, 1);
+    }
+
+    #[test]
+    fn csv_preview_skips_each_row_over_an_editor_limit() {
+        let conn = test_conn();
+        let budget = "界".repeat(200);
+        let label = "界".repeat(200);
+        let emoji = "🛒".repeat(10);
+        let tag = "界".repeat(50);
+        let note = "界".repeat(2000);
+        let csv = format!(
+            "budget,type,label,amount,emoji,tags,notes\n\
+             {budget}界,inflow,Pay,1,,,\n\
+             B,inflow,{label}界,1,,,\n\
+             B,inflow,Pay,2147483647,,,\n\
+             B,inflow,Pay,1,{emoji}🛒,,\n\
+             B,inflow,Pay,1,,{tag}界,\n\
+             B,inflow,Pay,1,,{},\n\
+             B,inflow,Pay,1,,,{note}界\n\
+             {budget},inflow,{label},2147483646,{emoji},{tag},{note}\n",
+            "İ".repeat(26),
+        );
+
+        let preview = parse_csv_preview(&conn, &csv).unwrap();
+
+        assert_eq!(
+            preview.errors,
+            [
+                "Row 2: Budget name must be 200 characters or fewer, skipped",
+                "Row 3: Record label must be 200 characters or fewer, skipped",
+                "Row 4: Amount exceeds maximum allowed value (2147483646), skipped",
+                "Row 5: Emoji must be 10 characters or fewer, skipped",
+                "Row 6: Tag name must be 50 characters or fewer, skipped",
+                "Row 7: Tag name must be 50 characters or fewer, skipped",
+                "Row 8: Notes must be 2000 characters or fewer, skipped",
+            ],
+        );
+        let imported = import_groups(&conn, preview.groups).unwrap();
+        assert_eq!(imported.records_imported, 1);
+        assert_eq!(imported.budgets_created, 1);
+    }
+
+    #[test]
+    fn overlong_budget_notes_only_skip_their_own_rows_for_new_budgets() {
+        let conn = test_conn();
+        budgets::create_budget(&conn, "Existing", "2026-01-01", "2026-01-31", Some("Mine"))
+            .unwrap();
+        let note = "界".repeat(2000);
+        let csv = format!(
+            "budget,budget_start,budget_end,type,label,amount,budget_notes\n\
+             New,2026-01-01,2026-01-31,inflow,Skip,1,{note}界\n\
+             New,2026-01-01,2026-01-31,inflow,Keep,1,{note}\n\
+             Existing,2026-01-01,2026-01-31,inflow,Also keep,1,{note}界\n\
+             Empty,2026-01-01,2026-01-31,,,,{note}界\n"
+        );
+
+        let errors = import_text(&conn, &csv);
+
+        assert_eq!(
+            errors,
+            [
+                "Row 2: Notes must be 2000 characters or fewer (budget notes), skipped",
+                "Row 5: Notes must be 2000 characters or fewer (budget notes), skipped",
+            ],
+        );
+        let snapshot = dump(&conn).unwrap();
+        assert_eq!(snapshot.budgets.len(), 2);
+        for (name, expected_note) in [("Existing", "Mine"), ("New", note.as_str())] {
+            let budget = snapshot.budgets.iter().find(|budget| budget.name == name).unwrap();
+            assert_eq!(budget.notes.as_deref(), Some(expected_note));
+        }
+        let mut labels: Vec<_> = snapshot
+            .records
+            .iter()
+            .map(|record| record.label.as_str())
+            .collect();
+        labels.sort_unstable();
+        assert_eq!(labels, ["Also keep", "Keep"]);
+    }
+
+    #[test]
+    fn csv_confirmation_revalidates_limits_and_rolls_back() {
+        let conn = test_conn();
+        let mut preview = parse_csv_preview(
+            &conn,
+            "budget,type,label,amount,tags\nB,inflow,Pay,1,pay\nB,outflow,Bill,2,bill\n",
+        )
+        .unwrap();
+        preview.groups[0].records[1].amount = i32::MAX;
+
+        let error = import_groups(&conn, preview.groups).unwrap_err();
+
+        assert_eq!(error, "Amount exceeds maximum allowed value (2147483646)");
+        let snapshot = dump(&conn).unwrap();
+        assert!(snapshot.budgets.is_empty());
+        assert!(snapshot.records.is_empty());
+        assert!(snapshot.tags.is_empty());
+        assert!(snapshot.record_tags.is_empty());
     }
 
     #[test]
