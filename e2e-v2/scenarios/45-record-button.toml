@@ -1,0 +1,72 @@
+# fixture: 28-budget-submenu-actions.sql
+# url: /budget/1
+
+[scenario]
+name = "45 record label button"
+fail_fast = true
+
+[[step]]
+name = "wait for record labels"
+action = "wait"
+selector = '[data-e2e="record-row"] .text-card-title'
+timeout_ms = 5000
+
+[[step]]
+name = "focus and click the Groceries button"
+action = "eval"
+script = '''
+var groceriesLabel = [...document.querySelectorAll('[data-e2e="record-row"] .text-card-title')]
+  .find((label) => label.textContent.trim() === 'Groceries');
+if (!(groceriesLabel instanceof HTMLButtonElement) || groceriesLabel.type !== 'button' || groceriesLabel.tabIndex !== 0) {
+  throw new Error('Groceries label is not a tabbable button');
+}
+groceriesLabel.focus();
+if (document.activeElement !== groceriesLabel) throw new Error('Groceries button did not receive focus');
+groceriesLabel.click();
+'ok'
+'''
+
+[[step]]
+name = "wait for the record editor"
+action = "wait"
+selector = 'input[placeholder="Label"]'
+timeout_ms = 5000
+
+[[step]]
+name = "cancel editing"
+action = "click"
+target = '[aria-label="Cancel edit"]'
+
+[[step]]
+name = "wait for the record editor to close"
+action = "wait"
+selector = 'input[placeholder="Label"]'
+gone = true
+timeout_ms = 5000
+
+[[step]]
+name = "confirm focus returned and click outside the button"
+action = "eval"
+script = '''
+var groceriesButton = [...document.querySelectorAll('[data-e2e="record-row"] button.text-card-title')]
+  .find((label) => label.textContent.trim() === 'Groceries');
+if (document.activeElement !== groceriesButton) throw new Error('Focus did not return to the Groceries button');
+groceriesButton.closest('[data-e2e="record-row"]').click();
+'ok'
+'''
+
+[[step]]
+name = "wait for the record editor to reopen"
+action = "wait"
+selector = 'input[placeholder="Label"]'
+timeout_ms = 5000
+
+[[step]]
+name = "confirm the Groceries editor reopened"
+action = "eval"
+script = '''
+if (document.querySelector('input[placeholder="Label"]').value !== 'Groceries') {
+  throw new Error('Clicking the Groceries row did not open its editor');
+}
+'ok'
+'''
