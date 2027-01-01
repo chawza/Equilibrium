@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { untrack } from 'svelte';
+	import { tick, untrack } from 'svelte';
 	import { X, Check, Trash2, Undo2 } from '@lucide/svelte';
 	import EmojiGrid from './EmojiGrid.svelte';
 	import TagBadge from './TagBadge.svelte';
@@ -46,6 +46,7 @@
 	}: Props = $props();
 
 	let done = $derived(!!ontoggledone && record.isDone);
+	let labelButton: HTMLButtonElement | undefined = $state();
 
 	// Edit state (reset whenever editing becomes true)
 	let editLabel = $state(record.label);
@@ -162,6 +163,20 @@
 		return true;
 	});
 
+	async function returnFocus() {
+		await tick();
+		if (document.activeElement === document.body) labelButton?.focus();
+	}
+
+	async function handleSaveAndReturnFocus() {
+		if (await handleSave()) await returnFocus();
+	}
+
+	async function handleCancel() {
+		onstopedit();
+		await returnFocus();
+	}
+
 	function handleTagsChange(tagIds: number[]) {
 		const knownTags = [...editTags, ...tagsStore.list] as Tag[];
 		editTags = tagIds
@@ -170,8 +185,8 @@
 	}
 
 	function handleKeyDown(e: KeyboardEvent) {
-		if (e.key === 'Enter') { e.preventDefault(); handleSave(); }
-		if (e.key === 'Escape') onstopedit();
+		if (e.key === 'Enter') { e.preventDefault(); handleSaveAndReturnFocus(); }
+		if (e.key === 'Escape') handleCancel();
 	}
 
 	function handleLabelChange(val: string) {
@@ -329,7 +344,7 @@
 			<div style="display: flex; gap: 4px; flex-shrink: 0;">
 				<button
 					type="button"
-					onclick={onstopedit}
+					onclick={handleCancel}
 					aria-label="Cancel edit"
 					style="
 						width: 26px; height: 26px; display: flex; align-items: center; justify-content: center;
@@ -343,7 +358,7 @@
 				</button>
 				<button
 					type="button"
-					onclick={handleSave}
+					onclick={handleSaveAndReturnFocus}
 					aria-label="Save record"
 					style="
 						width: 26px; height: 26px; display: flex; align-items: center; justify-content: center;
@@ -379,12 +394,9 @@
 			<span class="fades" style="font-size: 16px; line-height: 1; width: 22px; text-align: center; flex-shrink: 0;">
 				{record.emoji}
 			</span>
-			<span
-				class="text-card-title fades"
-				style="flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;"
-			>
-				{record.label || '—'}
-			</span>
+			<button type="button" class="text-card-title record-label" bind:this={labelButton}>
+				<span class="fades">{record.label || '—'}</span>
+			</button>
 			<span
 				class="text-amount fades"
 				style="color: {accentColor}; flex-shrink: 0; font-variant-numeric: tabular-nums;"
@@ -457,6 +469,23 @@
 	.record-row:hover {
 		background: hsl(var(--accent));
 		border-color: hsl(var(--border));
+	}
+	.record-label {
+		appearance: none;
+		flex: 1;
+		min-width: 0;
+		padding: 0;
+		border: 0;
+		background: transparent;
+		color: inherit;
+		text-align: left;
+		cursor: inherit;
+	}
+	.record-label > span {
+		display: block;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
 	}
 	.fades {
 		transition: opacity 0.15s;

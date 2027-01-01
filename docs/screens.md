@@ -114,7 +114,7 @@ Three display states controlled by whether content exists and whether the user h
 **Column total:** `border-top: 1px solid hsl(var(--border))` + "TOTAL" label (12px/500, uppercase) + amount (15px/600, column accent color). On active budgets a second line (12px) shows "5 of 8 done" and "Rp X left to send" (inflow: "left to receive"), or "All sent" / "All received"
 
 **Done ticks** (active budgets only; a plan or closed budget shows no ticks, fading or counts, but keeps the saved ticks):
-- Hovering a record, or focusing it with the keyboard, slides in a check button beside the trash button and moves the amount left. At rest amounts line up with the total.
+- Hovering a record, or focusing one of its action buttons with the keyboard, slides in a check button beside the trash button and moves the amount left. At rest amounts line up with the total.
 - A done record is faded to `opacity: 0.55`, without a check mark. Its button becomes an undo arrow.
 - Line above the T-account: "6 of 10 records done" + All / Not done control. "Not done" hides done records ("Showing 4 of 10 records"); totals stay whole. A column with nothing left says "Everything is sent." or "Everything is received."
 - Closing an active budget with open records asks first: "Close with records not done?", naming how many and how much, with "Keep it active" and "Close budget".
