@@ -115,7 +115,6 @@
 						id="dup-start"
 						type="date"
 						bind:value={start}
-						max={end || undefined}
 						style="
 							height: 34px; width: 100%; padding: 0 10px;
 							font-size: 13px; font-family: inherit;
@@ -137,7 +136,6 @@
 						id="dup-end"
 						type="date"
 						bind:value={end}
-						min={start || undefined}
 						style="
 							height: 34px; width: 100%; padding: 0 10px;
 							font-size: 13px; font-family: inherit;

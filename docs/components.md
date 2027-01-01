@@ -34,7 +34,7 @@ All live in `src/lib/components/`.
 | `CheckMark.svelte` | 16px checkbox box, drawn inside a `role="checkbox"` button. |
 | `BudgetNotes.svelte` | Collapsible markdown notes field on the Budget Form. Three idle states: empty (faint "Add a note" button), collapsed (one-line text summary + chevron), expanded (rendered markdown + edit/collapse affordances). Edit mode: left rail border, auto-resizing textarea + Save button; Save and Esc both save; a rejected note stays open with the reason. Supports headings, lists, bold, italic, code, blockquote, links, and `---` dividers. |
 | `Pager.svelte` | Range caption ("1–6 of 21 budgets") + previous/next buttons around "Page 1 of 4". Used below the budget list. |
-| `DuplicateBudgetModal.svelte` | Centered modal for duplicating a budget — editable name (defaults to "{name} (copy)"), start/end date inputs, validation. Triggered from the dashboard context menu. |
+| `DuplicateBudgetModal.svelte` | Centered modal for duplicating a budget — editable name (defaults to "{name} (copy)") and dates that can be edited in either order. On submit, the end date must be on or after the start date. Triggered from the dashboard context menu. |
 | `CloseBudgetModal.svelte` | Centered modal shown when an active budget is closed with records that are not done. |
 | `DeleteBudgetModal.svelte` | Centered modal for deleting a budget — names the budget and its record count, destructive confirm. Triggered from the dashboard context menu. |
 | `BudgetContextMenu.svelte` | Fixed-position right-click context menu anchored at cursor (clamped to viewport). Items: Duplicate and Delete (destructive). Closes on outside click / Escape / scroll. |
