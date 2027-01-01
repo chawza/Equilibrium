@@ -20,6 +20,9 @@ concurrency:
 jobs:
   plan:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
     outputs:
       version: ${{ steps.plan.outputs.version }}
       build: ${{ steps.plan.outputs.build }}
@@ -68,23 +71,31 @@ jobs:
             echo "publish=$publish"
           } >> "$GITHUB_OUTPUT"
 
-      - name: Prepare release notes
+      - name: Take the release notes from the PR description
         if: steps.plan.outputs.build == 'true'
         env:
+          GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.plan.outputs.version }}
+          PUBLISH: ${{ steps.plan.outputs.publish }}
         run: |
-          notes="docs/release-notes/v$VERSION.md"
-          if ! grep -q '[^[:space:]]' "$notes"; then
-            echo "::error::Write what is new in $notes. See docs/releasing.md."
-            exit 1
+          gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" --jq '.[0].body // ""' > pr-description.md
+          tr -d '\r' < pr-description.md \
+            | awk '/^(## |---$|🤖)/ { inside = 0 } inside { print } /^## Release notes *$/ { inside = 1 }' \
+            > release-notes.md
+
+          if ! grep -q '[^[:space:]]' release-notes.md; then
+            message="The PR description has no text under '## Release notes'. See docs/releasing.md."
+            if [ "$PUBLISH" = "true" ]; then
+              echo "::error::$message"
+              exit 1
+            fi
+            echo "::warning::$message"
           fi
 
           previous_tag=$(git describe --tags --abbrev=0 --match 'v*')
-          {
-            cat "$notes"
-            printf '\n\n**All changes:** %s\n' \
-              "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/$previous_tag...v$VERSION"
-          } > release-notes.md
+          printf '\n**All changes:** %s\n' \
+            "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/$previous_tag...v$VERSION" \
+            >> release-notes.md
           cat release-notes.md >> "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/upload-artifact@v6
