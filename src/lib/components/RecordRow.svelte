@@ -10,6 +10,7 @@
 	import { caretAtPoint } from '$lib/utils/caret';
 	import { formatCurrency, parseAmount, groupDigits, regroupAmount } from '$lib/utils/format';
 	import { registerOpenEdit, singleFlight } from '$lib/utils/open-edits';
+	import { checkRecord } from '$lib/utils/record-check';
 	import type { Record as BudgetRec, RecordType, Tag } from '$lib/types';
 
 	interface SavePayload {
@@ -132,12 +133,11 @@
 			return true;
 		}
 		const amount = parseAmount(editAmount);
-		labelInvalid = !editLabel.trim();
-		amountInvalid = amount <= 0;
-		if (labelInvalid || amountInvalid) {
-			saveError = labelInvalid && amountInvalid
-				? 'Enter a label and an amount above 0.'
-				: labelInvalid ? 'Enter a label.' : 'Enter an amount above 0.';
+		const check = checkRecord(editLabel, amount);
+		labelInvalid = check.labelInvalid;
+		amountInvalid = check.amountInvalid;
+		if (check.message) {
+			saveError = check.message;
 			return false;
 		}
 		try {
