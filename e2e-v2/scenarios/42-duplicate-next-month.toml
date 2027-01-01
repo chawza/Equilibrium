@@ -1,0 +1,114 @@
+# fixture: 28-budget-submenu-actions.sql
+# url: /
+# dbcheck: 2026-02-01 2026-02-28|SELECT start_date || ' ' || end_date FROM budgets WHERE name = 'Submenu Source (copy)';
+# dbcheck: 2026-01-01 2026-01-31|SELECT start_date || ' ' || end_date FROM budgets WHERE name = 'Submenu Source';
+# Duplicate window: the start date can move to next month before the end date,
+# and reversed dates are refused on Duplicate.
+
+[scenario]
+name = "42 duplicate to next month"
+fail_fast = true
+
+[[step]]
+name = "open the Duplicate window"
+action = "eval"
+script = '''
+var card = Array.from(document.querySelectorAll('main [role="button"]')).find(function (element) {
+  return element.textContent && element.textContent.includes('Submenu Source');
+});
+if (!card) throw new Error('budget card not found');
+var bounds = card.getBoundingClientRect();
+card.dispatchEvent(new MouseEvent('contextmenu', {
+  bubbles: true, cancelable: true, view: window,
+  clientX: bounds.left + 24, clientY: bounds.top + 24
+}));
+'ok'
+'''
+
+[[step]]
+name = "wait for context menu"
+action = "wait"
+selector = '[role="menuitem"]'
+timeout_ms = 5000
+
+[[step]]
+name = "click Duplicate in the menu"
+action = "eval"
+script = '''
+var menuItem = Array.from(document.querySelectorAll('[role="menuitem"]')).find(function (element) {
+  return element.textContent.trim() === 'Duplicate';
+});
+if (!menuItem) throw new Error('Duplicate menu item not found');
+menuItem.click();
+'ok'
+'''
+
+[[step]]
+name = "wait for Duplicate window"
+action = "wait"
+selector = "#dup-start"
+timeout_ms = 5000
+
+[[step]]
+name = "set the start date to next month first"
+action = "fill"
+target = "#dup-start"
+value = "2026-02-01"
+
+[[step]]
+name = "both date fields accept it"
+action = "eval"
+script = '''
+['#dup-start', '#dup-end'].forEach(function (selector) {
+  var field = document.querySelector(selector);
+  if (!field.checkValidity()) throw new Error(selector + ' is invalid: ' + field.validationMessage);
+});
+if (document.querySelector('#dup-start').value !== '2026-02-01') throw new Error('start date was not kept');
+'ok'
+'''
+
+[[step]]
+name = "press Duplicate with reversed dates"
+action = "eval"
+script = '''
+var duplicateButton = Array.from(document.querySelectorAll('[role="dialog"] button')).find(function (element) {
+  return element.textContent.trim() === 'Duplicate';
+});
+duplicateButton.click();
+'ok'
+'''
+
+[[step]]
+name = "reversed dates are refused"
+action = "wait"
+selector = '[role="dialog"] p'
+timeout_ms = 5000
+
+[[step]]
+name = "the message explains why"
+action = "assert-text"
+target = '[role="dialog"] p'
+value = "The end date must be on or after the start date."
+
+[[step]]
+name = "set the end date to next month"
+action = "fill"
+target = "#dup-end"
+value = "2026-02-28"
+
+[[step]]
+name = "press Duplicate"
+action = "eval"
+script = '''
+var duplicateButton = Array.from(document.querySelectorAll('[role="dialog"] button')).find(function (element) {
+  return element.textContent.trim() === 'Duplicate';
+});
+duplicateButton.click();
+'ok'
+'''
+
+[[step]]
+name = "the copy opens"
+action = "wait"
+selector = '[aria-label="Rename budget"]'
+timeout_ms = 5000
