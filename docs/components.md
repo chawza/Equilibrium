@@ -53,7 +53,7 @@ Some UI patterns are rendered inline in their route rather than as standalone co
 - **Exclude chip** (Stats) — muted strikethrough pill with a desaturated tag dot and a round × button. Background `hsl(var(--secondary))`, border `1px solid hsl(var(--border))`.
 - **Record type control** (Stats) — All / Inflow / Outflow segmented control. The active segment gets a `hsl(var(--background))` background and a subtle shadow; Inflow and Outflow use their own text color when active.
 - **CSV import** — rendered inside `src/routes/import/+page.svelte`. See `docs/screens.md`.
-- **Tag Detail** — not a separate route. `src/routes/tags/+page.svelte` switches between the tag list and `TagDetail.svelte` based on local state.
+- **Tag Detail** — `src/routes/tags/+page.svelte` shows `TagDetail.svelte` when the URL's `tag` query parameter matches a loaded tag.
 
 ---
 

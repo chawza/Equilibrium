@@ -51,6 +51,8 @@ class BudgetsStore {
 	loading = $state(false);
 	/** Page of the budget list, kept here so Back from a budget returns to the same page. */
 	listPage = $state(1);
+	listFilterStart = $state('');
+	listFilterEnd = $state('');
 	error = $state<string | null>(null);
 
 	/** Full budget with records — one at a time, only for the open Budget Form. */

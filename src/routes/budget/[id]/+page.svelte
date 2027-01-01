@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
 	import { page } from '$app/stores';
-	import { beforeNavigate, goto } from '$app/navigation';
+	import { afterNavigate, beforeNavigate, goto } from '$app/navigation';
 	import { ChevronLeft, Pencil, Check, X, Calendar, Trash2, Plus, Upload, ArrowRight } from '@lucide/svelte';
 	import { toast } from 'svelte-sonner';
 	import { budgetsStore } from '$lib/stores/budgets.svelte';
@@ -170,6 +170,17 @@
 	}
 
 	// ── Leaving the page ───────────────────────────────────────────────────────
+	let backTarget = '/';
+
+	afterNavigate(({ from, to }) => {
+		if (from?.route.id == null || from.url.pathname === to?.url.pathname) return;
+		backTarget = from.url.pathname + from.url.search;
+	});
+
+	function goBack() {
+		return goto(backTarget);
+	}
+
 	// Save the open name, dates, note or record first. If one can't be saved, stay on the page.
 	beforeNavigate((navigation) => {
 		const target = navigation.to?.url;
@@ -370,7 +381,7 @@
 			if (editingId !== null || nameEdit.isOpen || datesEdit.isOpen) return;
 			const target = e.target as HTMLElement;
 			if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA') return;
-			goto('/');
+			goBack();
 		}
 	}
 </script>
@@ -397,8 +408,8 @@
 		<div style="display: flex; align-items: center; gap: 12px; margin-bottom: 6px;">
 			<!-- Back button -->
 			<button
-				onclick={() => goto('/')}
-				aria-label="Back to budgets"
+				onclick={goBack}
+				aria-label="Back"
 				style="
 					display: flex; align-items: center; justify-content: center;
 					width: 32px; height: 32px; border-radius: 8px;

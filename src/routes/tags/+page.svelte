@@ -1,5 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { goto } from '$app/navigation';
+	import { page } from '$app/stores';
 	import { Plus, ChevronRight } from '@lucide/svelte';
 	import { toast } from 'svelte-sonner';
 	import { tagsStore } from '$lib/stores/tags.svelte';
@@ -11,7 +13,16 @@
 	const TAG_PAGE_SIZE = 10;
 
 	// ── Two-mode state ───────────────────────────────────────────────────────
-	let selectedTagId = $state<number | null>(null);
+	const selectedTagId = $derived.by(() => {
+		const rawId = $page.url.searchParams.get('tag');
+		if (!rawId?.trim()) return null;
+		const tagId = Number(rawId);
+		return tagsStore.list.find((tag) => tag.id === tagId)?.id ?? null;
+	});
+
+	function openTag(tagId: number) {
+		return goto(`/tags?tag=${tagId}`);
+	}
 
 	// ── Create form state ────────────────────────────────────────────────────
 	let creating = $state(false);
@@ -114,7 +125,7 @@
 <svelte:window onkeydown={handleTagsKeydown} />
 
 {#if selectedTagId !== null}
-	<TagDetail tagId={selectedTagId} onback={() => (selectedTagId = null)} />
+	<TagDetail tagId={selectedTagId} onback={() => goto('/tags')} />
 {:else}
 	<div class="page-enter" style="max-width: 620px; margin: 0 auto;">
 		<!-- Header -->
@@ -285,8 +296,8 @@
 					{#each pageTags as tag, i}
 						<!-- svelte-ignore a11y_no_static_element_interactions -->
 						<div
-							onclick={() => (selectedTagId = tag.id)}
-							onkeydown={(e) => { if (e.key === 'Enter') selectedTagId = tag.id; }}
+							onclick={() => openTag(tag.id)}
+							onkeydown={(event) => { if (event.key === 'Enter') openTag(tag.id); }}
 							role="button"
 							tabindex="0"
 							style="
