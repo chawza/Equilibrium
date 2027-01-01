@@ -21,17 +21,15 @@
 	import DeleteBudgetModal from '$lib/components/DeleteBudgetModal.svelte';
 
 	// Date-range filter state.
-	let filterStart = $state('');
-	let filterEnd = $state('');
-	const filterActive = $derived(filterStart !== '' || filterEnd !== '');
+	const filterActive = $derived(budgetsStore.listFilterStart !== '' || budgetsStore.listFilterEnd !== '');
 
 	// Overlap: keep a budget if its date range overlaps the filter window.
 	// ISO YYYY-MM-DD strings are lexically sortable — no Date parsing needed.
 	const filtered = $derived(
 		budgetsStore.list.filter(
-			(b) =>
-				(!filterStart || b.endDate >= filterStart) &&
-				(!filterEnd || b.startDate <= filterEnd)
+			(budget) =>
+				(!budgetsStore.listFilterStart || budget.endDate >= budgetsStore.listFilterStart) &&
+				(!budgetsStore.listFilterEnd || budget.startDate <= budgetsStore.listFilterEnd)
 		)
 	);
 
@@ -50,8 +48,8 @@
 	}
 
 	function clearFilter() {
-		filterStart = '';
-		filterEnd = '';
+		budgetsStore.listFilterStart = '';
+		budgetsStore.listFilterEnd = '';
 		resetPage();
 	}
 
@@ -153,9 +151,9 @@
 		<span class="text-caption" style="margin-right: 2px;">Dates</span>
 		<input
 			type="date"
-			bind:value={filterStart}
+			bind:value={budgetsStore.listFilterStart}
 			oninput={resetPage}
-			max={filterEnd || undefined}
+			max={budgetsStore.listFilterEnd || undefined}
 			aria-label="Filter from date"
 			style="
 				height: 30px; padding: 0 8px; border-radius: 6px;
@@ -168,9 +166,9 @@
 		<span class="text-caption">→</span>
 		<input
 			type="date"
-			bind:value={filterEnd}
+			bind:value={budgetsStore.listFilterEnd}
 			oninput={resetPage}
-			min={filterStart || undefined}
+			min={budgetsStore.listFilterStart || undefined}
 			aria-label="Filter to date"
 			style="
 				height: 30px; padding: 0 8px; border-radius: 6px;

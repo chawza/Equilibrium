@@ -101,7 +101,7 @@ timeout_ms = 5000
 [[step]]
 name = "back to the budget list"
 action = "click"
-target = '[aria-label="Back to budgets"]'
+target = '[aria-label="Back"]'
 
 [[step]]
 name = "wait for the list"

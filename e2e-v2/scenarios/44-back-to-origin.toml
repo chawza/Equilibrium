@@ -1,0 +1,150 @@
+# fixture: 32-tag-record-autofocus.sql
+# url: /tags
+
+[scenario]
+name = "44 back to origin"
+fail_fast = true
+
+[[step]]
+name = "wait for the tag list"
+action = "wait"
+selector = 'main [role="button"]'
+timeout_ms = 5000
+
+[[step]]
+name = "open FocusTag detail"
+action = "eval"
+script = '''
+const tagRow = Array.from(document.querySelectorAll('main [role="button"]'))
+  .find((row) => row.textContent.includes('FocusTag'));
+if (!tagRow) throw new Error('FocusTag row not found');
+tagRow.click();
+'ok'
+'''
+
+[[step]]
+name = "wait for tag detail"
+action = "wait"
+selector = 'input[placeholder="Search records by title…"]'
+timeout_ms = 5000
+
+[[step]]
+name = "wait for tagged records"
+action = "wait"
+selector = 'main [role="button"]'
+timeout_ms = 5000
+
+[[step]]
+name = "open the Coffee record"
+action = "eval"
+script = '''
+const recordRow = Array.from(document.querySelectorAll('main [role="button"]'))
+  .find((row) => row.textContent.includes('Coffee'));
+if (!recordRow) throw new Error('Coffee record row not found');
+recordRow.click();
+'ok'
+'''
+
+[[step]]
+name = "wait for record edit mode"
+action = "wait"
+selector = '[aria-label="Cancel edit"]'
+timeout_ms = 5000
+
+[[step]]
+name = "cancel the edit"
+action = "click"
+target = '[aria-label="Cancel edit"]'
+
+[[step]]
+name = "go back from the tagged record's budget"
+action = "click"
+target = '[aria-label="Back"]'
+
+[[step]]
+name = "wait for tag detail again"
+action = "wait"
+selector = 'input[placeholder="Search records by title…"]'
+timeout_ms = 5000
+
+[[step]]
+name = "wait for the restored tag's records"
+action = "wait"
+selector = 'main [role="button"]'
+timeout_ms = 5000
+
+[[step]]
+name = "the tag URL and its records are restored"
+action = "eval"
+script = '''
+const tagUrl = window.location.pathname + window.location.search;
+if (tagUrl !== '/tags?tag=1') throw new Error('expected /tags?tag=1, got ' + tagUrl);
+const records = document.querySelector('main').textContent;
+if (!records.includes('Coffee') || !records.includes('Lunch')) {
+  throw new Error('Coffee and Lunch should both appear in the tag detail');
+}
+'ok'
+'''
+
+[[step]]
+name = "open Budgets via the sidebar"
+action = "click"
+target = 'aside [aria-label="Budgets"]'
+
+[[step]]
+name = "wait for the budget list"
+action = "wait"
+selector = 'input[aria-label="Filter from date"]'
+timeout_ms = 5000
+
+[[step]]
+name = "set the start date"
+action = "fill"
+target = 'input[aria-label="Filter from date"]'
+value = "2000-01-01"
+
+[[step]]
+name = "set the end date"
+action = "fill"
+target = 'input[aria-label="Filter to date"]'
+value = "2099-12-31"
+
+[[step]]
+name = "wait for the budget card"
+action = "wait"
+selector = 'main [role="button"]'
+timeout_ms = 5000
+
+[[step]]
+name = "open the budget from the filtered list"
+action = "click"
+target = 'main [role="button"]'
+
+[[step]]
+name = "wait for the budget detail"
+action = "wait"
+selector = '[aria-label="Back"]'
+timeout_ms = 5000
+
+[[step]]
+name = "go back to the budget list"
+action = "click"
+target = '[aria-label="Back"]'
+
+[[step]]
+name = "wait for the budget list again"
+action = "wait"
+selector = 'input[aria-label="Filter from date"]'
+timeout_ms = 5000
+
+[[step]]
+name = "both filter dates are kept"
+action = "eval"
+script = '''
+const fromDate = document.querySelector('input[aria-label="Filter from date"]').value;
+const toDate = document.querySelector('input[aria-label="Filter to date"]').value;
+if (fromDate !== '2000-01-01' || toDate !== '2099-12-31') {
+  throw new Error('expected 2000-01-01 to 2099-12-31, got ' + fromDate + ' to ' + toDate);
+}
+'ok'
+'''

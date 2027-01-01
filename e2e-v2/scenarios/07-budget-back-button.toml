@@ -7,9 +7,9 @@ name = "07 budget back button"
 fail_fast = true
 
 [[step]]
-name = "click Back to budgets"
+name = "click Back"
 action = "click"
-target = '[aria-label="Back to budgets"]'
+target = '[aria-label="Back"]'
 
 [[step]]
 name = "wait for dashboard"

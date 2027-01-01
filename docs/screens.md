@@ -44,6 +44,7 @@ Header: "Budgets" page title + "New budget" button (sm, default variant, Plus ic
 - "Dates" caption label + two `<input type="date">` pickers (from → to) + "Clear" text button (shown only when active)
 - `max` on the start input = current end value; `min` on the end input = current start value
 - When active: keeps only budgets whose date range overlaps the filter window (start..end inclusive)
+- Both dates are kept when you leave the list and return during the same app session
 - "No budgets overlap this date range." empty state when filter active and nothing matches
 
 **Year headings:** cards are grouped under a year heading (`text-section-heading`, margin-bottom 10px, 24px between years), newest year first. A budget belongs to the year of its start date.
@@ -59,7 +60,7 @@ Budget cards in a single column, gap `10px`. Sort order inside a year: `active (
 - Left: "1–6 of 21 budgets" caption. Right: previous button, "Page 1 of 4", next button (30×30, `opacity: 0.4` when disabled)
 - Hidden when everything fits on one page
 - Changing page scrolls to the top; changing or clearing the date filter returns to page 1
-- Opening a budget and going back returns to the same page
+- Opening a budget from the list and going back returns to the same list page
 
 **"Needs review" badge:** shown before the status badge when `status === 'active'` and past `endDate`. Uses amber tag colors + alert icon.
 
@@ -75,7 +76,7 @@ Budget cards in a single column, gap `10px`. Sort order inside a year: `active (
 **Max-width:** 800px, centered
 
 **Header:**
-- `ChevronLeft` ghost button (32×32, rounded-8) → back. Escape also goes back, but only when no popup, dialog or editor is open: Escape closes the top one first (`src/lib/utils/dismiss.ts`)
+- `ChevronLeft` ghost button (32×32, rounded-8, labeled "Back") returns to the in-app page that opened the budget, including its URL query. A budget opened directly goes back to the budget list. Escape closes the topmost popup, dialog or editor first (`src/lib/utils/dismiss.ts`) and goes back when none is open
 - Budget name (`text-page-title`, inline-editable)
 - Editing the name or dates: Enter or the check button saves, Escape or the X cancels. Leaving the page saves an open name or dates first. If they can't be saved, the page stays, the editor stays open with what was typed, and the reason shows below it (12px, destructive)
 - Status badge (clickable → opens **Status Stepper popover**)
@@ -226,10 +227,11 @@ Header: "Tags" + "New tag" button (sm). Subtitle: "N tags · select a tag to vie
 - Pagination below when there are more than 10 tags
 - Empty states: "No tags yet. Create one to get started." and "No tags match your search."
 
-**Tag detail** (replaces the list, same route):
-- "All tags" back button
+**Tag detail** (`/tags?tag=<id>`)
+
+- "All tags", the Tags sidebar button, Cmd/Ctrl+3, and deleting the tag all return to `/tags`. An invalid or unknown tag ID shows the tag list
 - Edit card: live preview badge + record count + totals, name input, color picker, "Delete" (confirm popover) and "Save changes" (dimmed until something changes)
-- Records: "Search records by title…" + All / Inflow / Outflow control, list of 6 per page. Click a record → its budget, with that record open for editing
+- Records: "Search records by title…" + All / Inflow / Outflow control, list of 6 per page. Click a record to open its budget with that record ready to edit. Use the budget's Back button to return to the tag's records
 
 **Validation:**
 - Empty name → "Tag name cannot be empty."
