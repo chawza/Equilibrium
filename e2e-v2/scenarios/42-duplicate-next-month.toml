@@ -1,0 +1,122 @@
+# fixture: 28-budget-submenu-actions.sql
+# url: /
+# dbcheck: 2|SELECT COUNT(*) FROM budgets;
+# dbcheck: 1|SELECT COUNT(*) FROM budgets WHERE name = 'Submenu Source (copy)' AND start_date = '2026-02-01' AND end_date = '2026-02-28';
+# dbcheck: 1|SELECT COUNT(*) FROM budgets WHERE id = 1 AND start_date = '2026-01-01' AND end_date = '2026-01-31';
+
+[scenario]
+name = "42 duplicate budget to next month"
+fail_fast = true
+
+[[step]]
+name = "wait for budget card"
+action = "wait"
+selector = 'main [role="button"]'
+timeout_ms = 5000
+
+[[step]]
+name = "right-click budget card"
+action = "eval"
+script = '''
+var sourceCard = Array.from(document.querySelectorAll('main [role="button"]')).find(function (card) {
+  return card.textContent.includes('Submenu Source');
+});
+if (!sourceCard) throw new Error('Submenu Source budget card not found');
+var bounds = sourceCard.getBoundingClientRect();
+sourceCard.dispatchEvent(new MouseEvent('contextmenu', {
+  bubbles: true, cancelable: true, view: window,
+  clientX: bounds.left + 24, clientY: bounds.top + 24
+}));
+'ok'
+'''
+
+[[step]]
+name = "wait for context menu"
+action = "wait"
+selector = '[role="menuitem"]'
+timeout_ms = 5000
+
+[[step]]
+name = "click Duplicate menu item"
+action = "eval"
+script = '''
+var duplicateItem = Array.from(document.querySelectorAll('[role="menuitem"]')).find(function (item) {
+  return item.textContent.trim() === 'Duplicate';
+});
+if (!duplicateItem) throw new Error('Duplicate menu item not found');
+duplicateItem.click();
+'ok'
+'''
+
+[[step]]
+name = "wait for Duplicate modal"
+action = "wait"
+selector = "#dup-start"
+timeout_ms = 5000
+
+[[step]]
+name = "move start date to February"
+action = "fill"
+target = "#dup-start"
+value = "2026-02-01"
+
+[[step]]
+name = "both date inputs are valid and keep their values"
+action = "eval"
+script = '''
+var startInput = document.querySelector('#dup-start');
+var endInput = document.querySelector('#dup-end');
+if (!startInput || !endInput) throw new Error('Duplicate date inputs not found');
+if (startInput.value !== '2026-02-01') throw new Error('unexpected start date: ' + startInput.value);
+if (endInput.value !== '2026-01-31') throw new Error('unexpected end date: ' + endInput.value);
+if (!startInput.checkValidity()) throw new Error('start date input is invalid');
+if (!endInput.checkValidity()) throw new Error('end date input is invalid');
+'ok'
+'''
+
+[[step]]
+name = "click Duplicate with reversed dates"
+action = "eval"
+script = '''
+var duplicateButton = Array.from(document.querySelectorAll('[role="dialog"] button')).find(function (button) {
+  return button.textContent.trim() === 'Duplicate';
+});
+if (!duplicateButton) throw new Error('dialog Duplicate button not found');
+duplicateButton.click();
+'ok'
+'''
+
+[[step]]
+name = "dialog rejects reversed dates"
+action = "eval"
+script = '''
+var dialog = document.querySelector('[role="dialog"]');
+if (!dialog || !dialog.textContent.includes('The end date must be on or after the start date.')) {
+  throw new Error('date-order error missing from Duplicate dialog');
+}
+'ok'
+'''
+
+[[step]]
+name = "move end date to February"
+action = "fill"
+target = "#dup-end"
+value = "2026-02-28"
+
+[[step]]
+name = "click Duplicate with February dates"
+action = "eval"
+script = '''
+var duplicateButton = Array.from(document.querySelectorAll('[role="dialog"] button')).find(function (button) {
+  return button.textContent.trim() === 'Duplicate';
+});
+if (!duplicateButton) throw new Error('dialog Duplicate button not found');
+duplicateButton.click();
+'ok'
+'''
+
+[[step]]
+name = "wait for copied budget page"
+action = "wait"
+selector = '[aria-label="Rename budget"]'
+timeout_ms = 5000
