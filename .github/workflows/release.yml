@@ -80,7 +80,7 @@ jobs:
         run: |
           gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" --jq '.[0].body // ""' > pr-description.md
           tr -d '\r' < pr-description.md \
-            | awk '/^(## |---$|🤖)/ { inside = 0 } inside { print } /^## Release notes *$/ { inside = 1 }' \
+            | awk '/^(## |---$|🤖|https:\/\/claude\.ai\/code)/ { inside = 0 } inside { print } /^## Release notes *$/ { inside = 1 }' \
             > release-notes.md
 
           if ! grep -q '[^[:space:]]' release-notes.md; then
