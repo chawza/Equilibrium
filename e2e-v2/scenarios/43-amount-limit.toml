@@ -1,0 +1,76 @@
+# fixture: 28-budget-submenu-actions.sql
+# url: /budget/1
+# dbcheck: 2147483646|SELECT amount FROM records WHERE id = 2;
+
+[scenario]
+name = "43 record amount limit"
+fail_fast = true
+
+[[step]]
+name = "wait for record rows"
+action = "wait"
+selector = '[data-e2e="record-row"] .text-card-title'
+timeout_ms = 5000
+
+[[step]]
+name = "open Groceries"
+action = "eval"
+script = '''
+const groceries = [...document.querySelectorAll('[data-e2e="record-row"] .text-card-title')]
+  .find((label) => label.textContent.trim() === 'Groceries');
+if (!groceries) throw new Error('Groceries record missing');
+groceries.click();
+'ok'
+'''
+
+[[step]]
+name = "wait for the amount editor"
+action = "wait"
+selector = 'input[inputmode="numeric"]'
+timeout_ms = 5000
+
+[[step]]
+name = "enter one Rupiah above the limit"
+action = "fill"
+target = 'input[inputmode="numeric"]'
+value = "2147483647"
+
+[[step]]
+name = "try to save the oversized amount"
+action = "click"
+target = '[aria-label="Save record"]'
+
+[[step]]
+name = "wait for the validation alert"
+action = "wait"
+selector = 'p[role="alert"]'
+timeout_ms = 5000
+
+[[step]]
+name = "show the maximum allowed amount"
+action = "assert-text"
+target = 'p[role="alert"]'
+expected = "Enter an amount up to Rp 2.147.483.646."
+
+[[step]]
+name = "keep the amount editor open"
+action = "assert-exists"
+target = 'input[inputmode="numeric"]'
+
+[[step]]
+name = "enter the maximum allowed amount"
+action = "fill"
+target = 'input[inputmode="numeric"]'
+value = "2147483646"
+
+[[step]]
+name = "save the maximum allowed amount"
+action = "click"
+target = '[aria-label="Save record"]'
+
+[[step]]
+name = "wait for the editor to close"
+action = "wait"
+selector = 'input[inputmode="numeric"]'
+gone = true
+timeout_ms = 5000
