@@ -11,6 +11,15 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
+      # Checked before merging, because merging a version bump starts the release.
+      - name: Check release notes for the current version
+        run: |
+          notes="docs/release-notes/v$(node -p 'require("./package.json").version').md"
+          if ! grep -q '[^[:space:]]' "$notes"; then
+            echo "::error::Write what is new in $notes. See docs/releasing.md."
+            exit 1
+          fi
+
       - uses: actions/setup-node@v5
         with:
           node-version: '22'

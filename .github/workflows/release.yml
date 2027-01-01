@@ -68,6 +68,33 @@ jobs:
             echo "publish=$publish"
           } >> "$GITHUB_OUTPUT"
 
+      - name: Prepare release notes
+        if: steps.plan.outputs.build == 'true'
+        env:
+          VERSION: ${{ steps.plan.outputs.version }}
+        run: |
+          notes="docs/release-notes/v$VERSION.md"
+          if ! grep -q '[^[:space:]]' "$notes"; then
+            echo "::error::Write what is new in $notes. See docs/releasing.md."
+            exit 1
+          fi
+
+          previous_tag=$(git describe --tags --abbrev=0 --match 'v*')
+          {
+            cat "$notes"
+            printf '\n\n**All changes:** %s\n' \
+              "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/$previous_tag...v$VERSION"
+          } > release-notes.md
+          cat release-notes.md >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v6
+        if: steps.plan.outputs.build == 'true'
+        with:
+          name: release-notes
+          path: release-notes.md
+          if-no-files-found: error
+          retention-days: 7
+
   build:
     needs: plan
     if: needs.plan.outputs.build == 'true'
@@ -174,6 +201,10 @@ jobs:
           path: installers
           merge-multiple: true
 
+      - uses: actions/download-artifact@v7
+        with:
+          name: release-notes
+
       - name: Check that every installer is there
         run: |
           cd installers
@@ -206,4 +237,4 @@ jobs:
             --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" \
             --title "Equilibrium v$VERSION" \
-            --generate-notes
+            --notes-file release-notes.md
