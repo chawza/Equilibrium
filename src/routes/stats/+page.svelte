@@ -73,6 +73,7 @@
 	// ── Stats summary ─────────────────────────────────────────────────────────────
 	let summary = $state<StatsSummary | null>(null);
 	let summaryLoading = $state(false);
+	let loadFailed = $state(false);
 
 	let totalRecordCount = $state(0); // before the tag and type filters, for the match-count caption
 
@@ -97,9 +98,12 @@
 				if (stale) return;
 				summary = unwrap(matching);
 				totalRecordCount = unwrap(everything).matchCount;
+				loadFailed = false;
 			})
 			.catch(() => {
-				if (!stale) summary = null;
+				if (stale) return;
+				summary = null;
+				loadFailed = true;
 			})
 			.finally(() => {
 				if (!stale) summaryLoading = false;
@@ -163,6 +167,7 @@
 	// ── Computed helpers ─────────────────────────────────────────────────────────
 	const isDark = $derived(themeStore.value === 'dark');
 	const budgetCount = $derived(budgetsStore.list.length);
+	const budgetsFailed = $derived(budgetsStore.error !== null && budgetsStore.list.length === 0);
 	const singleType = $derived(filter.recordType !== 'all');
 	const filterActive = $derived(
 		filter.tagIds.length > 0 || filter.excludeTagIds.length > 0 || filter.recordType !== 'all'
@@ -269,21 +274,41 @@
 	);
 </script>
 
+{#snippet loadError()}
+	<div
+		style="
+			border: 1px solid hsl(var(--border)); border-radius: var(--radius);
+			background: hsl(var(--card)); padding: 28px 18px; text-align: center;
+		"
+	>
+		<p role="alert" class="text-caption" style="color: hsl(var(--destructive)); margin-bottom: 14px;">
+			Stats couldn't be loaded. Your data is safe.
+		</p>
+		<button type="button" class="outline-button" onclick={() => budgetsStore.load()}>
+			Try again
+		</button>
+	</div>
+{/snippet}
+
 <div class="page-enter" style="max-width: 720px; margin: 0 auto;">
 	<!-- Header -->
 	<div style="display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 18px;">
 		<h1 class="text-page-title">Stats</h1>
-		<span class="text-caption">
-			{scopeLabel(filter.scope.range)} · {countOf(scopedBudgets.length, 'budget')}
-		</span>
+		{#if !budgetsFailed}
+			<span class="text-caption">
+				{scopeLabel(filter.scope.range)} · {countOf(scopedBudgets.length, 'budget')}
+			</span>
+		{/if}
 	</div>
 
-	{#if budgetCount === 0}
+	{#if budgetsFailed}
+		{@render loadError()}
+	{:else if budgetCount === 0 && !budgetsStore.loading}
 		<!-- No budgets at all -->
 		<div style="text-align: center; padding: 60px 0; color: hsl(var(--muted-foreground));">
 			No budget data yet.
 		</div>
-	{:else}
+	{:else if budgetCount > 0}
 		<!-- ── Filter card ──────────────────────────────────────────────────────── -->
 		<div
 			style="
@@ -509,35 +534,39 @@
 				</div>
 			</div>
 
-			<!-- Live match count -->
-			<div
-				style="
-					margin-top: 14px; padding-top: 12px; border-top: 1px solid hsl(var(--border));
-					display: flex; align-items: center; gap: 6px;
-				"
-			>
-				<span
+			{#if !loadFailed}
+				<!-- Live match count -->
+				<div
 					style="
-						width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0;
-						background: {(summary?.matchCount ?? 0) > 0 ? 'hsl(var(--inflow))' : 'hsl(var(--muted-foreground))'};
+						margin-top: 14px; padding-top: 12px; border-top: 1px solid hsl(var(--border));
+						display: flex; align-items: center; gap: 6px;
 					"
-				></span>
-				<span class="text-caption" style="color: hsl(var(--foreground)); font-weight: 500;">
-					{#if filterActive}
-						{summary?.matchCount ?? 0} of {totalRecordCount} record{totalRecordCount !== 1 ? 's' : ''} match
-					{:else}
-						{totalRecordCount} record{totalRecordCount !== 1 ? 's' : ''}
-					{/if}
-				</span>
-				{#if (summary?.matchCount ?? 0) > 0}
-					<span class="text-caption" style="opacity: 0.7;">
-						· across {summary?.matchBudgets ?? 0} budget{(summary?.matchBudgets ?? 0) !== 1 ? 's' : ''}
+				>
+					<span
+						style="
+							width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0;
+							background: {(summary?.matchCount ?? 0) > 0 ? 'hsl(var(--inflow))' : 'hsl(var(--muted-foreground))'};
+						"
+					></span>
+					<span class="text-caption" style="color: hsl(var(--foreground)); font-weight: 500;">
+						{#if filterActive}
+							{summary?.matchCount ?? 0} of {totalRecordCount} record{totalRecordCount !== 1 ? 's' : ''} match
+						{:else}
+							{totalRecordCount} record{totalRecordCount !== 1 ? 's' : ''}
+						{/if}
 					</span>
-				{/if}
-			</div>
+					{#if (summary?.matchCount ?? 0) > 0}
+						<span class="text-caption" style="opacity: 0.7;">
+							· across {summary?.matchBudgets ?? 0} budget{(summary?.matchBudgets ?? 0) !== 1 ? 's' : ''}
+						</span>
+					{/if}
+				</div>
+			{/if}
 		</div>
 
-		{#if scopedBudgets.length === 0}
+		{#if loadFailed}
+			{@render loadError()}
+		{:else if scopedBudgets.length === 0}
 			<!-- ── No budget in scope ───────────────────────────────────────────── -->
 			<div
 				class="text-caption"
@@ -582,15 +611,8 @@
 				</div>
 				<button
 					type="button"
+					class="outline-button"
 					onclick={clearAll}
-					style="
-						font-size: 13px; font-weight: 500; padding: 6px 14px;
-						border-radius: 6px; border: 1px solid hsl(var(--border));
-						background: transparent; cursor: pointer; font-family: inherit;
-						color: hsl(var(--foreground)); transition: background 0.1s;
-					"
-					onmouseenter={(e) => { (e.currentTarget as HTMLElement).style.background = 'hsl(var(--accent))'; }}
-					onmouseleave={(e) => { (e.currentTarget as HTMLElement).style.background = 'transparent'; }}
 				>
 					Clear filters
 				</button>
@@ -825,6 +847,21 @@
 {/if}
 
 <style>
+	.outline-button {
+		font-size: 13px;
+		font-weight: 500;
+		padding: 6px 14px;
+		border-radius: 6px;
+		border: 1px solid hsl(var(--border));
+		background: transparent;
+		cursor: pointer;
+		font-family: inherit;
+		color: hsl(var(--foreground));
+		transition: background 0.1s;
+	}
+	.outline-button:hover {
+		background: hsl(var(--accent));
+	}
 	.tag-row {
 		display: flex;
 		align-items: center;

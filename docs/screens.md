@@ -172,6 +172,8 @@ Footer (below a border): live match count — `"X of Y records match · across Z
 
 Filter state persists to `localStorage('eq_statsFilter')` as `{ tagIds: string[], excludeTagIds: string[], recordType: 'all'|'inflow'|'outflow', scope: { range, includePlans, chosenIds } }`. Replaces the old `eq_statsTags` key on first read.
 
+When the stats query fails, an alert shows "Stats couldn't be loaded. Your data is safe." in place of the record count and empty states. A failed budget load with an empty list shows the same alert and hides the header caption. "Try again" reloads budgets and stats. Changing a filter also retries the stats query.
+
 **Empty state** (when matchCount === 0):
 - Centered card with chart icon, "No records match this filter" heading, contextual explanation (adapts to which filter axes are active), "Clear filters" outline button.
 
