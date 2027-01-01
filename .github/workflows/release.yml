@@ -20,6 +20,9 @@ concurrency:
 jobs:
   plan:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
     outputs:
       version: ${{ steps.plan.outputs.version }}
       build: ${{ steps.plan.outputs.build }}
@@ -67,6 +70,41 @@ jobs:
             echo "build=$build"
             echo "publish=$publish"
           } >> "$GITHUB_OUTPUT"
+
+      - name: Take the release notes from the PR description
+        if: steps.plan.outputs.build == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.plan.outputs.version }}
+          PUBLISH: ${{ steps.plan.outputs.publish }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" --jq '.[0].body // ""' > pr-description.md
+          tr -d '\r' < pr-description.md \
+            | awk '/^(## |---$|🤖|https:\/\/claude\.ai\/code)/ { inside = 0 } inside { print } /^## Release notes *$/ { inside = 1 }' \
+            > release-notes.md
+
+          if ! grep -q '[^[:space:]]' release-notes.md; then
+            message="The PR description has no text under '## Release notes'. See docs/releasing.md."
+            if [ "$PUBLISH" = "true" ]; then
+              echo "::error::$message"
+              exit 1
+            fi
+            echo "::warning::$message"
+          fi
+
+          previous_tag=$(git describe --tags --abbrev=0 --match 'v*')
+          printf '\n**All changes:** %s\n' \
+            "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/$previous_tag...v$VERSION" \
+            >> release-notes.md
+          cat release-notes.md >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v6
+        if: steps.plan.outputs.build == 'true'
+        with:
+          name: release-notes
+          path: release-notes.md
+          if-no-files-found: error
+          retention-days: 7
 
   build:
     needs: plan
@@ -174,6 +212,10 @@ jobs:
           path: installers
           merge-multiple: true
 
+      - uses: actions/download-artifact@v7
+        with:
+          name: release-notes
+
       - name: Check that every installer is there
         run: |
           cd installers
@@ -206,4 +248,4 @@ jobs:
             --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" \
             --title "Equilibrium v$VERSION" \
-            --generate-notes
+            --notes-file release-notes.md
