@@ -47,9 +47,17 @@ tauri-specta      = { version = "=2.0.0-rc.25", features = ["derive", "typescrip
 
 ---
 
-## Don't bump `rusqlite` past `0.39` on Rust 1.94.x
+## Keep Rust current, and `rusqlite` one SQLite release behind a new `x.y.0`
 
-`rusqlite 0.40` depends on `libsqlite3-sys 0.38` which uses `cfg_select!` — an unstable feature not yet stable in Rust 1.94. Bump only after confirming the Rust toolchain supports it.
+The locked crates need Rust 1.97 or later: run `rustup update stable` if a local build asks for a newer compiler. CI uses the current stable.
+
+`rusqlite` bundles SQLite, which holds all of the user's data. `0.43` bundles SQLite 3.54.1. `0.44` moves to 3.55.0, so it waits for a 3.55 patch release unless a security advisory needs it sooner.
+
+---
+
+## Update Tauri's npm and Rust packages together
+
+`tauri build` stops when `@tauri-apps/api` or a plugin has a different minor version from its crate. CI doesn't run `tauri build`, so this would first show up in a release. After `cargo update`, run `npm update @tauri-apps/api @tauri-apps/cli @tauri-apps/plugin-dialog`.
 
 ---
 
